@@ -1,0 +1,9 @@
+// refused: non_exhaustive_match
+namespace language
+
+fn short(l: Level) -> str {
+    match l {
+        .Out => "out",
+        .Fine => "fine",
+    }
+}

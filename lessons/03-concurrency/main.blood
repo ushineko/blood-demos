@@ -1,0 +1,68 @@
+/// Lesson 03: tasks that cannot outlive the block that started them.
+namespace concurrency
+
+/// Stands in for a slow download. `sleep` fails with `Cancelled` when another task has already won.
+pub fn fetch(mirror: str, wait: std.time.Duration) -> str needs { std.tasks.Tasks } fails { std.tasks.Cancelled } {
+    std.tasks.sleep(wait)?
+    "from $mirror"
+}
+
+/// `race` returns the first answer, then cancels the other task and waits for it to stop.
+pub fn fastest(a: std.time.Duration, b: std.time.Duration) -> str
+    needs { std.tasks.Tasks } fails { std.tasks.Cancelled }
+{
+    race { fetch("Oslo", a)?, fetch("Lisbon", b)? }
+}
+
+/// `all` waits for both, and returns them as a tuple in the order they are written.
+pub fn both(a: std.time.Duration, b: std.time.Duration) -> (str, str)
+    needs { std.tasks.Tasks } fails { std.tasks.Cancelled }
+{
+    all { fetch("Oslo", a)?, fetch("Lisbon", b)? }
+}
+
+/// `with_timeout` cancels the work inside it when the time is up.
+pub fn within(limit: std.time.Duration, work: std.time.Duration) -> str
+    needs { std.tasks.Tasks } fails { std.tasks.Cancelled, std.tasks.Timeout }
+{
+    with_timeout(limit) { fetch("Oslo", work)? }
+}
+
+pub fn is_prime(n: u64) -> bool {
+    if n < 2 { return false }
+    for d in 2..n {
+        if d * d > n { return true }
+        if n % d == 0 { return false }
+    }
+    true
+}
+
+/// `par_map` spreads the work over the processor's cores and keeps the results in order.
+pub fn primes_below(limits: Vec<u64>) -> Vec<u64> needs { std.tasks.Tasks } {
+    std.tasks.par_map(limits) { limit: u64 =>
+        let found: u64 = 0
+        for n in 0..limit { if is_prime(n) { found += 1 } }
+        found
+    }
+}
+
+fn ms(n: i64) -> std.time.Duration { std.time.millis(n) }
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        try {
+            std.sys.Stdio.write_out("race: ${fastest(ms(400), ms(20))?}\n")?
+            let (a, b) = both(ms(20), ms(40))?
+            std.sys.Stdio.write_out("all: $a, $b\n")?
+            let late = try { within(ms(20), ms(5000))? } catch {
+                std.tasks.Timeout {} => "gave up",
+                _ => ?,
+            }
+            std.sys.Stdio.write_out("timeout: $late\n")?
+            for n in primes_below([1_000, 10_000, 100_000]) { std.sys.Stdio.write_out("primes: $n\n")? }
+            0
+        } catch {
+            std.tasks.Cancelled { .. } | std.sys.IoError { .. } => 1
+        }
+    }
+}

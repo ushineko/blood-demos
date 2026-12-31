@@ -1,0 +1,27 @@
+/// Lesson 04: a run-length encoder. The tests beside it are the lesson.
+namespace testing
+
+@derive(Copy, Eq, Show)
+pub struct Run { value: u8, count: u8 }
+
+pub fn encode(data: [u8]) -> Vec<Run> {
+    let out: Vec<Run> = []
+    for b in data {
+        let n = out.len()
+        if n > 0 && out[n - 1].value == b && out[n - 1].count < 255 { out[n - 1].count += 1 }
+        else { out.push(Run { value: b, count: 1 }) }
+    }
+    out
+}
+
+pub fn decode(runs: [Run]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for r in runs { for _ in 0..r.count { out.push(r.value) } }
+    out
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let runs = encode(b"aaab")
+    for r in runs { std.sys.Stdio.write_out("${r.count} x ${r.value}\n")? }
+    std.sys.Stdio.write_out("${decode(runs).len()} bytes in ${runs.len()} runs\n")?
+}

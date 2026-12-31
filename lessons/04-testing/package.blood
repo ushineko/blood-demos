@@ -1,0 +1,7 @@
+/// `verify` is a test dependency, so the built program does not contain it.
+Package {
+    name: "testing"
+    entry: "testing.main"
+    caps: [.Stdio]
+    test_deps: [Dep { name: "verify", source: .Blood }]
+}

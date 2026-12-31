@@ -9,10 +9,16 @@ This is an experiment. The plan is in
 
 ## Status
 
-Phase 1 of 5 is written: the scripts and a spike that opens a native window. The lessons do not exist yet.
+Phases 1 and 2 of 5 are written. Lessons on C and WebAssembly bindings, crypto and TLS, and a GUI in the ushineko
+style come next.
 
 | Directory | Content |
 |---|---|
+| [`lessons/01-language`](lessons/01-language/README.md) | Structs, enums, `match`, typed failures, ownership, closures |
+| [`lessons/02-effects`](lessons/02-effects/README.md) | Naming the services a function uses, and replacing them in tests |
+| [`lessons/03-concurrency`](lessons/03-concurrency/README.md) | `all`, `race`, timeouts, and tests in virtual time |
+| [`lessons/04-testing`](lessons/04-testing/README.md) | Property tests that shrink their input, and a model checker |
+| [`lessons/07-tooling`](lessons/07-tooling/README.md) | `check`, `lint`, `map`, `show`, `bench`, `profile`, `lsp` |
 | [`spikes/live-window`](spikes/live-window/README.md) | A native window that stores its clicks in SQLite |
 
 ## Before using Blood for real work
@@ -57,7 +63,7 @@ Tested on Linux x86-64 only (CachyOS). Nothing here needs root, except distribut
    scripts/check.sh
    ```
 
-Both scripts take `--no-gui`, which skips step 3 and the window test.
+`check.sh` also runs the commands in each lesson's README and compares their output. Both scripts take `--no-gui`, which skips step 3 and the window test.
 
 To use `blood` directly, run `source scripts/env.sh`. It changes the current shell only.
 

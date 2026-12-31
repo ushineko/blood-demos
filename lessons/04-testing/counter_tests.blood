@@ -1,0 +1,60 @@
+/// Model checking: two workers each add 1 to a shared number by reading it, then writing it back.
+/// The model lists every step that is possible, and `explore` tries every order of them.
+namespace testing.counter
+
+@derive(Copy, Eq, Hash, Show)
+enum Step { Ready, Read { seen: u8 }, Done }
+
+@derive(Copy, Eq, Hash, Show)
+struct Shared { number: u8, a: Step, b: Step }
+
+@derive(Copy, Eq, Hash, Show)
+enum Act { A, B }
+
+/// With `locked`, a worker may only start while the other one is not between its read and its write.
+@derive(Copy)
+struct Workers { locked: bool }
+
+fn advance(w: Workers, number: u8, me: Step, other: Step) -> Option<(u8, Step)> {
+    match me {
+        .Ready => if w.locked && other is .Read(_) { .None } else { .Some((number, .Read(number))) },
+        .Read { seen } => .Some((seen + 1, .Done)),
+        .Done => .None,
+    }
+}
+
+impl verify.Model<Shared, Act> for Workers {
+    fn init(w: Self, mut out: Vec<Shared>) { out.push(Shared { number: 0, a: .Ready, b: .Ready }) }
+    fn actions(w: Self, s: Shared, mut out: Vec<Act>) { out.push(.A); out.push(.B) }
+    fn step(w: Self, s: Shared, act: Act) -> Option<Shared> {
+        match act {
+            .A => { let (number, a) = advance(w, s.number, s.a, s.b)?; .Some(Shared { number, a, b: s.b }) }
+            .B => { let (number, b) = advance(w, s.number, s.b, s.a)?; .Some(Shared { number, a: s.a, b }) }
+        }
+    }
+    fn check(w: Self, s: Shared, mut broken: Vec<verify.FailureId>) {
+        if s.a == .Done && s.b == .Done && s.number != 2 {
+            broken.push(verify.FailureId.invariant("add", .Custom("lost update")))
+        }
+    }
+}
+
+test "with a lock, no order of steps loses an update" {
+    let _ = verify.spec<Workers, Shared, Act>(Workers { locked: true }).explore(.{ name: "counter" })
+}
+
+test "without a lock, the model finds the order that loses one" {
+    let spec = verify.spec<Workers, Shared, Act>(Workers { locked: false })
+    let steps: Vec<Act> = match spec.try_explore(.{ name: "counter" }).verdict {
+        verify.Proof.Violated { witness: verify.Witness.Trace { steps, .. }, .. } => steps.clone(),
+        _ => [],
+    }
+    // Both workers read 0, and then both write 1.
+    assert steps == [.A, .B, .A, .B]
+}
+
+/// The same check as a plain test, so that its failure prints the order of steps.
+@tag("broken")
+test "the unlocked counter is correct" {
+    let _ = verify.spec<Workers, Shared, Act>(Workers { locked: false }).explore(.{ name: "counter" })
+}

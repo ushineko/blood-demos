@@ -1,0 +1,75 @@
+/// Lesson 01: structs, enums, `match`, typed failures, ownership and closures, in a small stock list.
+namespace language
+
+/// `@derive(Eq)` writes `==`, and `Show` lets a value appear inside `"${...}"`.
+@derive(Copy, Eq, Show)
+pub enum Level { Out, Low { left: u64 }, Fine }
+
+pub struct Item { name: str, count: u64, reorder_at: u64 = 5 }
+
+/// A failure is a value with a type. Callers see it in the signature.
+@derive(Eq, Show)
+pub enum StockError { Unknown { name: str }, Short { wanted: u64, left: u64 } }
+
+/// A function named `Item.level` that takes an `Item` first can be called as `item.level()`.
+pub fn Item.level(i: Item) -> Level {
+    if i.count == 0 { return .Out }
+    if i.count <= i.reorder_at { .Low(i.count) } else { .Fine }
+}
+
+/// `match` has to cover every case. Removing one is a compile error.
+pub fn advice(l: Level) -> str {
+    match l {
+        .Out => "order now",
+        .Low { left } => "only $left left",
+        .Fine => "ok",
+    }
+}
+
+/// `mut` lends the list for writing, and `move` hands over the item for good.
+pub fn add(mut items: Vec<Item>, move item: Item) { items.push(move item) }
+
+/// `fails` lists what can go wrong, and `fail` stops the function with that value.
+pub fn take(mut items: Vec<Item>, name: str, wanted: u64) -> u64 fails { StockError } {
+    for item in mut items {
+        if item.name == name {
+            if item.count < wanted { fail .Short { wanted, left: item.count } }
+            item.count -= wanted
+            return item.count
+        }
+    }
+    fail .Unknown { name: name.clone() }
+}
+
+/// `?` passes a failure on to the caller, so this function needs the same `fails` clause.
+pub fn take_pair(mut items: Vec<Item>, a: str, b: str) -> u64 fails { StockError } {
+    take(mut items, a, 1)? + take(mut items, b, 1)?
+}
+
+/// A closure goes straight into the call that uses it.
+pub fn total(items: Vec<Item>) -> u64 { items.fold(0) { sum, i => sum + i.count } }
+
+pub fn starting_stock() -> Vec<Item> {
+    let items: Vec<Item> = []
+    add(mut items, Item { name: "cable", count: 12 })
+    add(mut items, Item { name: "mouse", count: 3 })
+    add(mut items, Item { name: "webcam", count: 0, reorder_at: 1 })
+    items
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let items = starting_stock()
+    for i in items { std.sys.Stdio.write_out("${i.name}: ${advice(i.level())}\n")? }
+
+    // `catch` handles the failure, and `??` replaces any failure with a default.
+    let left = take(mut items, "cable", 10) ?? 0
+    std.sys.Stdio.write_out("took 10 cables, $left left\n")?
+    let note = try { "${take(mut items, "mouse", 9)?} left" } catch {
+        StockError.Short { wanted, left } => "wanted $wanted, but there are $left",
+        StockError.Unknown { name } => "no item named $name",
+    }
+    std.sys.Stdio.write_out("mouse: $note\n")?
+    let pair = try take_pair(mut items, "mouse", "keyboard")
+    std.sys.Stdio.write_out("mouse and keyboard: ${if pair is .Ok(_) { "both taken" } else { "not both" }}\n")?
+    std.sys.Stdio.write_out("items in stock: ${total(items)}\n")?
+}

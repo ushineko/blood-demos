@@ -1,0 +1,2 @@
+/// `caps` is the most this package may touch. It has no `.Net`, so no code in it can open a socket.
+Package { name: "effects", entry: "effects.main", caps: [.Clock, .Env, .Fs, .Stdio] }

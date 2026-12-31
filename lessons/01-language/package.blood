@@ -1,0 +1,1 @@
+Package { name: "language", entry: "language.main", caps: [.Stdio] }

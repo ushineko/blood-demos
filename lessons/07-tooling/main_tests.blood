@@ -1,0 +1,14 @@
+namespace tooling
+
+test "words are counted, and extra spaces are not" {
+    let m = count("a b  a ")
+    assert m.lookup("a") == .Some(2) && m.lookup("b") == .Some(1) && m.len() == 2
+}
+
+test "both versions agree" {
+    let text = sample(200)
+    let slow = count_slow(text)
+    let fast = count(text)
+    assert fast.len() == slow.len()
+    for word in fast.keys() { assert fast.lookup(word) == slow.lookup(word) }
+}

@@ -1,0 +1,36 @@
+namespace concurrency
+
+fn hours(n: i64) -> std.time.Duration { std.time.seconds(n * 3600) }
+
+/// These tests wait for hours of virtual time. `blood test --engine vm` moves the clock forward
+/// itself, so they finish at once and always in the same order.
+@tag("vm")
+test "the faster mirror wins, whichever is written first" {
+    provide { std.tasks.Tasks.Deterministic } {
+        assert fastest(hours(9), hours(1))? == "from Lisbon"
+        assert fastest(hours(1), hours(9))? == "from Oslo"
+    }
+}
+
+@tag("vm")
+test "slow work is cut off at the limit" {
+    provide { std.tasks.Tasks.Deterministic } {
+        let late: Option<str> = try within(hours(1), hours(2))
+        assert late is .None
+        assert within(hours(2), hours(1))? == "from Oslo"
+    }
+}
+
+test "all returns results in written order" {
+    provide { std.tasks.Tasks.Deterministic } {
+        let (a, b) = both(std.time.millis(2), std.time.millis(1))?
+        assert a == "from Oslo" && b == "from Lisbon"
+    }
+}
+
+test "parallel results keep the order of the input" {
+    provide { std.tasks.PoolTasks } {
+        let got = primes_below([100, 10, 1000])
+        assert got[0] == 25 && got[1] == 4 && got[2] == 168
+    }
+}

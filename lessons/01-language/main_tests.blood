@@ -1,0 +1,26 @@
+namespace language
+
+test "an item is low at its reorder level, and fine above it" {
+    assert (Item { name: "a", count: 5 }).level() == .Low(5)
+    assert (Item { name: "a", count: 6 }).level() == .Fine
+    assert (Item { name: "a", count: 0 }).level() == .Out
+}
+
+test "taking stock changes the list" {
+    let items = starting_stock()
+    assert take(mut items, "cable", 2)? == 10
+    assert total(items) == 13
+}
+
+test "taking too much fails and changes nothing" {
+    let items = starting_stock()
+    let r = try take(mut items, "mouse", 9)
+    assert r == .Err(.Short { wanted: 9, left: 3 })
+    assert total(items) == 15
+}
+
+test "a failure in the second step reaches the caller" {
+    let items = starting_stock()
+    let r = try take_pair(mut items, "cable", "keyboard")
+    assert r == .Err(.Unknown { name: "keyboard" })
+}

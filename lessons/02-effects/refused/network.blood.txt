@@ -1,0 +1,8 @@
+// refused: package does not declare capability `.Net`
+namespace effects.phone_home
+
+pub fn main() -> u8 needs { std.sys.Net } {
+    let l = try std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})
+    match move l { .Ok(fd) => std.sys.Net.close_quiet(move fd), .Err(_) => {} }
+    0
+}

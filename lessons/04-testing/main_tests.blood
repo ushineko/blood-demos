@@ -1,0 +1,33 @@
+namespace testing
+
+test "a run is stored once with its length" {
+    assert encode(b"aaab") == [Run { value: 97, count: 3 }, Run { value: 98, count: 1 }]
+    assert encode(b"").is_empty()
+}
+
+/// A property test: the tape `t` makes up 500 inputs, and the rule has to hold for each one.
+test "decoding returns the original bytes" {
+    verify.property(seed: 7, trials: 500) { mut t =>
+        let data = t.vec<u8>(400) { mut t => t.pick(2).to_u8() }
+        decode(encode(data)) == data
+    }
+}
+
+/// The planted bug: a run that is longer than 3 loses the rest of its bytes.
+fn encode_broken(data: [u8]) -> Vec<Run> {
+    let out: Vec<Run> = []
+    for b in data {
+        let n = out.len()
+        if n > 0 && out[n - 1].value == b {
+            if out[n - 1].count < 3 { out[n - 1].count += 1 }
+        } else { out.push(Run { value: b, count: 1 }) }
+    }
+    out
+}
+
+/// This test fails on purpose. `check.sh` runs it by its tag and expects the failure.
+@tag("broken")
+test "the broken encoder loses bytes" (seed: u64, mut t: std.Tape) {
+    let data = t.vec<u8>(40) { mut t => t.pick(2).to_u8() }
+    assert decode(encode_broken(data)) == data
+}

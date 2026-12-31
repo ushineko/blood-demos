@@ -10,7 +10,6 @@ cd "$root"
 # shellcheck source=scripts/env.sh
 source scripts/env.sh
 gui=1
-failed=()
 
 case "${1:-}" in
     "") ;;
@@ -23,18 +22,16 @@ trap 'rm -rf -- "$logs"' EXIT
 
 # run NAME COMMAND...: run a step, and show its output only when it fails.
 run() {
-    local name="$1"
+    local name="$1" out
     shift
-    if "$@" >"$logs/out" 2>&1; then
+    if out="$("$@" 2>&1)"; then
         printf 'pass  %s\n' "$name"
     else
         printf 'FAIL  %s\n' "$name"
-        sed 's/^/      /' "$logs/out"
-        failed+=("$name")
+        printf '      %s\n' "${out//$'\n'/$'\n'      }"
     fi
 }
 
-run "scripts: shellcheck" shellcheck scripts/*.sh
 # `blood lint` exits 0 when it only has advice, so read its summary as well.
 lint() {
     local out
@@ -43,21 +40,46 @@ lint() {
     [[ "$out" == *"ok: 0 lint findings"* ]]
 }
 
-for manifest in lessons/*/package.blood spikes/*/package.blood; do
-    [[ -e "$manifest" ]] || continue
-    dir="${manifest%/package.blood}"
+# Tests tagged "vm" or "broken" need special handling, and the lesson's own check.sh runs them.
+check_package() {
+    local dir="$1"
     run "$dir: check" blood check "$dir"
     run "$dir: lint" lint "$dir"
-    run "$dir: test" blood test "$dir"
-done
+    run "$dir: test" blood test "$dir" --skip-tag vm --skip-tag broken
+    if [[ -d "$dir/refused" ]]; then run "$dir: refused programs" scripts/refused.sh "$dir"; fi
+    if [[ -x "$dir/check.sh" ]]; then run "$dir: check.sh" "$dir/check.sh"; fi
+    run "$dir: has a README" test -f "$dir/README.md"
+    if grep -qs '^```console$' "$dir/README.md"; then run "$dir: README" scripts/test-readme.sh "$dir/README.md"; fi
+}
 
-if ((gui)); then
+check_window() {
     mkdir -p build
     # A stale program must not stand in for one that no longer builds.
     rm -f build/live-window
     run "spikes/live-window: build" blood build live_window.main -o build/live-window
     run "spikes/live-window: live test" scripts/test-live-window.sh
+}
+
+# The packages do not depend on each other, so they are checked at the same time.
+shopt -s nullglob
+jobs=()
+run "scripts: shellcheck" shellcheck -x scripts/*.sh lessons/*/*.sh >"$logs/00"
+for manifest in lessons/*/package.blood spikes/*/package.blood; do
+    dir="${manifest%/package.blood}"
+    check_package "$dir" >"$logs/10-${dir//\//-}" &
+    jobs+=("$!=$dir")
+done
+if ((gui)); then
+    check_window >"$logs/20-window" &
+    jobs+=("$!=spikes/live-window: window")
 fi
+for job in "${jobs[@]}"; do
+    # A job that stops early must not look like one that passed.
+    wait "${job%%=*}" || printf 'FAIL  %s: the check itself stopped\n' "${job#*=}" >>"$logs/30-stopped"
+done
+
+cat "$logs"/*
+mapfile -t failed < <(sed -n 's/^FAIL  //p' "$logs"/*)
 
 if ((${#failed[@]})); then
     printf '\n%d failed:\n' "${#failed[@]}" >&2

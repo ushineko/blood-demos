@@ -1,0 +1,9 @@
+// refused: use_after_move
+namespace language
+
+fn twice() -> u64 {
+    let items: Vec<Item> = []
+    let cable = Item { name: "cable", count: 1 }
+    add(mut items, move cable)
+    cable.count
+}

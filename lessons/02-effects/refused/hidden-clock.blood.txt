@@ -1,0 +1,4 @@
+// refused: service_wiring
+namespace effects
+
+fn stamp() -> u64 { std.sys.Clock.now() }

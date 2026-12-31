@@ -1,0 +1,52 @@
+/// Lesson 07: a word counter for the tools to look at. `count_slow` does the same work with more copies.
+namespace tooling
+
+/// Counts words separated by spaces. Looks each word up without copying it.
+pub fn count(text: str) -> Map<str, u64> {
+    let seen: Map<str, u64> = Map.new()
+    for word in text.split(" ") {
+        if word.is_empty() { continue }
+        let n = seen.lookup(word) ?? 0
+        seen.insert_str_view(word, n + 1)
+    }
+    seen
+}
+
+/// The same result, but it copies the whole map for every word.
+pub fn count_slow(text: str) -> Map<str, u64> {
+    let seen: Map<str, u64> = Map.new()
+    for word in text.split(" ") {
+        if word.is_empty() { continue }
+        let next = seen.clone()
+        next.insert_str_view(word, (seen.lookup(word) ?? 0) + 1)
+        seen = move next
+    }
+    seen
+}
+
+pub fn sample(words: u64) -> str {
+    let text = ""
+    for i in 0..words { text.push("word${i % 50} ") }
+    text
+}
+
+pub fn bench_count(mut b: std.perf.Bencher) -> u64 {
+    let text = sample(500)
+    let total: u64 = 0
+    while b.step() { total = total.wrapping_add(count(text).len()) }
+    total
+}
+
+pub fn bench_count_slow(mut b: std.perf.Bencher) -> u64 {
+    let text = sample(500)
+    let total: u64 = 0
+    while b.step() { total = total.wrapping_add(count_slow(text).len()) }
+    total
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let text = sample(20_000)
+    let fast: u64 = 0
+    for _ in 0..20 { fast += count(text).len() }
+    std.sys.Stdio.write_out("different words: ${fast / 20}, slow version: ${count_slow(text).len()}\n")?
+}

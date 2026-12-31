@@ -1,0 +1,4 @@
+// refused: unhandled_failure
+namespace language
+
+fn sell(mut items: Vec<Item>) -> u64 { take(mut items, "cable", 1)? }

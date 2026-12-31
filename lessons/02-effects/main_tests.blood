@@ -1,0 +1,31 @@
+namespace effects
+
+test "an entry carries the time it was written" {
+    provide { std.sys.MemFs, std.sys.Clock.Test, FileJournal("/j") } {
+        std.sys.Clock.Test.advance(std.time.seconds(90))
+        log("hello")?
+        assert Journal.read()? == "[90] hello\n"
+    }
+}
+
+test "entries are added, not replaced" {
+    provide { std.sys.MemFs, std.sys.Clock.Fixed, FileJournal("/j") } {
+        log("one")?
+        log("two")?
+        assert count()? == 2
+    }
+}
+
+/// A second layer for the same service. It refuses every write, like a file without permission.
+layer LockedJournal: Journal {
+    fn append(line: str) -> () fails { std.sys.IoError } {
+        fail std.sys.IoError { path: "/j", kind: .Denied }
+    }
+    fn read() -> str { "" }
+}
+
+test "a refused write reaches the caller as a failure" {
+    provide { std.sys.Clock.Fixed, LockedJournal } {
+        assert (try log("hello")) is .Err(_)
+    }
+}

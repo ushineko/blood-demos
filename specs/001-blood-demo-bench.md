@@ -100,6 +100,8 @@ flowchart TD
   fetches the pinned packages. It reports a missing tool and never installs one.
 - `scripts/env.sh` sets `PATH` and `BLOOD_CC` for the current shell. No shell startup file is edited.
 - `scripts/check.sh` runs every lesson's checks and exits non-zero if any fail. `--no-gui` skips the GUI part.
+- `scripts/test-readme.sh` runs the commands in a README and compares the output with the text.
+- `scripts/refused.sh` checks that the compiler refuses the programs in a lesson's `refused/` directory.
 - The compiler version is pinned to 0.0.29 in `workspace.blood`, and packages are pinned in `package.lock`.
 
 ### Order of work
@@ -129,11 +131,11 @@ Work stops for review after each phase.
 
 ### Language, tests and tooling
 
-- [ ] AC6: Lesson 04 includes a property test that fails on purpose, shrinks its input and prints a replay
+- [x] AC6: Lesson 04 includes a property test that fails on purpose, shrinks its input and prints a replay
       token. `check.sh` asserts the failure instead of ignoring it.
-- [ ] AC7: Lesson 04 includes a `verify` model whose property holds, and a broken variant that reports a
+- [x] AC7: Lesson 04 includes a `verify` model whose property holds, and a broken variant that reports a
       counterexample.
-- [ ] AC8: Lesson 07 shows real output from `bench` and `profile`, and a script that gets a diagnostic from
+- [x] AC8: Lesson 07 shows real output from `bench` and `profile`, and a script that gets a diagnostic from
       `blood lsp` over stdin and stdout.
 
 ### Bindings, crypto and TLS

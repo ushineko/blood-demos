@@ -1,0 +1,46 @@
+/// Lesson 02: a function names the services it uses, and its caller decides what stands behind them.
+namespace effects
+
+/// A service is an interface. This one is ours; `std.sys.Fs` and `std.sys.Clock` come with Blood.
+pub service Journal {
+    fn append(line: str) -> () fails { std.sys.IoError }
+    fn read() -> str fails { std.sys.IoError, std.Malformed }
+}
+
+/// A layer implements a service, and says what it needs in turn. This one writes to a file.
+pub layer FileJournal(path: str): Journal needs { std.sys.Fs } {
+    fn append(line: str) -> () fails { std.sys.IoError } {
+        let fd = std.sys.Fs.open(path, std.sys.OpenHow.Append)?
+        defer std.sys.Fs.close_quiet(move fd)
+        std.sys.Fs.write_all(fd, "$line\n")?
+    }
+    fn read() -> str fails { std.sys.IoError, std.Malformed } {
+        std.sys.Fs.read_text(path)?
+    }
+}
+
+/// The signature tells the reader that this function reads the clock and writes to the journal.
+pub fn log(text: str) needs { Journal, std.sys.Clock } fails { std.sys.IoError } {
+    let seconds = std.sys.Clock.now() / 1_000_000_000
+    Journal.append("[$seconds] $text")?
+}
+
+pub fn count() -> u64 needs { Journal } fails { std.sys.IoError, std.Malformed } { Journal.read()?.lines().len() }
+
+/// `main` is the one place that connects the program to the real machine.
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let path = if args.len() > 0 { args[0].clone() } else { "journal.txt" }
+        provide { FileJournal(path) } {
+            try {
+                log("started")?
+                std.sys.Stdio.write_out("entries in $path: ${count()?}\n")?
+                0
+            } catch {
+                std.sys.IoError { path, .. } => { std.sys.Stdio.eprintln("cannot use $path"); 1 }
+                std.Malformed { .. } => { std.sys.Stdio.eprintln("$path is not text"); 1 }
+            }
+        }
+    }
+}
