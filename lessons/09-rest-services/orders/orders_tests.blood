@@ -1,0 +1,49 @@
+namespace orders
+
+priv const JSON: str = "Content-Type: application/json\r\n"
+priv const TEN_PENS: str = r#"{"item":"pen","quantity":10}"#
+
+test "an order gets its price from the catalog, and can be read back" {
+    provide { http.Client.Stub(.empty()), InMemory("http://catalog"), Orders.Http.App } {
+        http.ClientStubCtrl.on_get("/items/pen", 200, r#"{"id":"pen","name":"Pen","price_cents":250}"#)
+        let made = http.call(.Post, "/orders", JSON, TEN_PENS)
+        assert made.status == 201
+        assert http.call(.Get, "/orders/1").status == 200
+        assert http.call(.Get, "/orders/2").status == 404
+        assert Orders.list() == [Order { id: 1, item: "pen", quantity: 10, total_cents: 2250 }]
+    }
+}
+
+test "an order that breaks a rule is not kept" {
+    provide { http.Client.Stub(.empty()), InMemory("http://catalog"), Orders.Http.App } {
+        http.ClientStubCtrl.on_get("/items/pen", 200, r#"{"id":"pen","name":"Pen","price_cents":250}"#)
+        http.ClientStubCtrl.on_get("/items/hat", 404, "")
+        assert http.call(.Post, "/orders", JSON, r#"{"item":"pen","quantity":0}"#).status == 422
+        assert http.call(.Post, "/orders", JSON, r#"{"item":"hat","quantity":1}"#).status == 422
+        assert Orders.list().is_empty()
+    }
+}
+
+test "a catalog that is slow, down or broken gives a defined error" {
+    provide { http.Client.Stub(.empty()), InMemory("http://catalog"), Orders.Http.App } {
+        http.ClientStubCtrl.on_error(.Get, .Exact { path: "/items/pen" }, .Timeout { phase: .Header })
+        assert http.call(.Post, "/orders", JSON, TEN_PENS).status == 504
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_error(.Get, .Exact { path: "/items/pen" }, .Connect { detail: "refused" })
+        assert http.call(.Post, "/orders", JSON, TEN_PENS).status == 503
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/items/pen", 500, "")
+        assert http.call(.Post, "/orders", JSON, TEN_PENS).status == 503
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/items/pen", 200, "not json")
+        assert http.call(.Post, "/orders", JSON, TEN_PENS).status == 503
+    }
+}
+
+test "an item id cannot reach another address of the catalog" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_get("/health", 200, r#"{"id":"x","name":"x","price_cents":1}"#)
+        assert (try price_of("http://catalog", "../health")).is_err()
+        assert !http.ClientStubCtrl.requests()[0].url.contains("/../")
+    }
+}

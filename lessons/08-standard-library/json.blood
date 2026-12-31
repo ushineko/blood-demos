@@ -1,0 +1,25 @@
+/// `@derive(std.Json)` writes the conversion for a struct in both directions.
+namespace stdlib
+
+@derive(std.Json, Eq, Show)
+pub struct Loan { book: str, days: u64, note: Option<str> = .None }
+
+/// Reads one loan, and says where the text is wrong.
+pub fn read_loan(text: str) -> Result<Loan, str> {
+    match (try std.json.decode<Loan>(text)) {
+        .Ok(loan) => .Ok(loan),
+        .Err(bad) => .Err(bad.format_in(std.bytes.of_str(text))),
+    }
+}
+
+test "a loan survives the round trip" {
+    let loan = Loan { book: "Ubik", days: 14, note: .Some("a \"quoted\" word") }
+    assert std.json.decode<Loan>(std.json.encode(loan))? == loan
+}
+
+test "a field with a default can be left out, and other mistakes are refused" {
+    assert read_loan(r#"{"book":"Ubik","days":14}"#).is_ok()
+    assert read_loan(r#"{"book":"Ubik"}"#).is_err()
+    assert read_loan(r#"{"book":"Ubik","days":-1}"#).is_err()
+    assert read_loan(r#"{"book":"Ubik","#).is_err()
+}

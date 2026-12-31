@@ -1,0 +1,34 @@
+/// Strings are UTF-8. Lengths and positions count bytes.
+namespace stdlib
+
+/// "  The Left Hand " becomes "the-left-hand".
+pub fn slug(title: str) -> str {
+    let words: Vec<str> = []
+    for word in title.split(" ") {
+        if !word.is_empty() { words.push(std.text.lower(word)) }
+    }
+    std.text.join(words, "-")
+}
+
+/// Splits "key = value" at the first "=".
+pub fn setting(line: str) -> (str, str) fails { std.NotFound } {
+    let at = line.find("=")?
+    (line[..at].trim(), line[at + 1..].trim())
+}
+
+test "a slug has no outer or doubled spaces" {
+    assert slug("  The  Left Hand ") == "the-left-hand"
+    assert slug("") == ""
+}
+
+test "a setting is split at the first equals sign only" {
+    let (key, value) = setting("query = a=b")?
+    assert key == "query"
+    assert value == "a=b"
+    assert (try setting("no value")).is_err()
+}
+
+test "length counts bytes, and char_count counts characters" {
+    assert "naïve".len() == 6
+    assert std.text.char_count("naïve") == 5
+}

@@ -5,7 +5,7 @@ into the home directory.
 
 | System | State |
 |---|---|
-| Ubuntu 26.04 | Every step run in a clean container by `scripts/test-runbook.sh` |
+| Ubuntu 26.04 | Every step run in a clean container by `scripts/test-runbook.sh`, except Chromium and its test |
 | Debian 13 | Every step run in a clean container by `scripts/test-runbook.sh` |
 | Ubuntu 24.04 | Works without the window, in a clean container with `--no-gui`. Clang and ImageMagick are too old by default |
 | Arch and CachyOS | Everyday use on CachyOS. The package names were checked, and the install command was not run on a clean system |
@@ -23,12 +23,21 @@ sudo apt-get install -y ca-certificates curl git unzip clang lld shellcheck node
     libvulkan1 mesa-vulkan-drivers fonts-dejavu-core xvfb weston xdotool sqlite3 imagemagick
 ```
 
+Lesson 10 tests its page in Chromium. On Debian:
+
+```sh debian
+sudo apt-get install -y chromium
+```
+
+On Ubuntu, `sudo snap install chromium` installs it. That version was **not tested** with lesson 10. Google Chrome also
+works: `env.sh` finds `google-chrome`, and `CHROME` names any other browser.
+
 Arch and CachyOS:
 
 ```text
 sudo pacman -S --needed curl git unzip clang lld shellcheck nodejs zlib \
     wayland libxcb libxkbcommon freetype2 harfbuzz fontconfig \
-    vulkan-icd-loader ttf-dejavu xorg-server-xvfb weston xdotool sqlite imagemagick
+    vulkan-icd-loader ttf-dejavu xorg-server-xvfb weston xdotool sqlite imagemagick chromium
 ```
 
 Also install the Vulkan driver for the graphics card: `vulkan-radeon`, `vulkan-intel` or `nvidia-utils`.
@@ -38,12 +47,13 @@ Fedora, not tested:
 ```text
 sudo dnf install curl git unzip clang lld ShellCheck nodejs zlib-devel \
     wayland-devel libxcb-devel libxkbcommon-devel freetype-devel harfbuzz-devel fontconfig-devel \
-    vulkan-loader mesa-vulkan-drivers dejavu-sans-fonts xorg-x11-server-Xvfb weston xdotool sqlite ImageMagick
+    vulkan-loader mesa-vulkan-drivers dejavu-sans-fonts xorg-x11-server-Xvfb weston xdotool sqlite ImageMagick chromium
 ```
 
 **Check:** `clang --version` has to say 19 or newer.
 
-For the lessons without a window, `clang`, `lld`, `shellcheck`, `nodejs` and zlib are enough.
+For the lessons without a window, `clang`, `lld`, `shellcheck`, `nodejs`, `curl` and zlib are enough, plus Chromium for
+lesson 10.
 
 ## 2. Install Blood 0.0.29
 
@@ -84,7 +94,7 @@ scripts/check.sh
 `setup.sh` names anything that is missing or has the wrong version, and downloads the pinned packages. `check.sh` ends
 with `All checks passed.`
 
-Without step 3, use `scripts/setup.sh --no-gui` and `scripts/check.sh --no-gui`.
+Without step 3, give both scripts `--no-gui`. Without Chromium, give both `--no-browser`.
 
 ## 5. Use it
 
@@ -108,6 +118,8 @@ export PATH="$HOME/.blood/bin:$PATH"
 | `missing  wgpu-native v29.0.1.1` | Step 3 was skipped, or it is somewhere else | Repeat step 3, or set `WGPU_NATIVE_PREFIX` to its directory |
 | The window test finds no graphics adapter | No Vulkan driver | Install the driver for the card, or `mesa-vulkan-drivers` for software rendering |
 | `syntax_error` in a lesson that was not changed | All lessons load together | The message names the file with the mistake |
+| `missing  chromium` | No browser was found | Install it, set `CHROME` to a browser based on Chromium, or use `--no-browser` |
+| `error: source is unavailable` | Seen once in Blood 0.0.29, with many Blood commands running at the same time. The cause is not known | Run the command again |
 | A package download fails | No network, or a proxy | Run `scripts/setup.sh` again. Finished downloads are kept |
 
 ## Upgrade Blood

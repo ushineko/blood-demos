@@ -1,0 +1,5 @@
+/// The rules for an order. The `orders` service and the page of lesson 10 both use them.
+Package {
+    name: "shop_rules"
+    caps: []
+}

@@ -1,0 +1,21 @@
+/// A page can only exchange numbers with WebAssembly directly, so a refused order becomes a negative number.
+namespace shop_rules_wasm
+
+/// The price of an order in cents, or -1 for no quantity, -2 for too many, -3 for a price that does not fit.
+@export("shop_total")
+pub fn total(price_cents: u64, quantity: u64) -> i64 {
+    match (try shop_rules.total(price_cents, quantity)) {
+        .Ok(cents) => if cents > std.i64.MAX.to_u64() { -3 } else { cents.to_i64() },
+        .Err(.NoQuantity) => -1,
+        .Err(.TooMany) => -2,
+        .Err(.TooExpensive) => -3,
+    }
+}
+
+test "a total is a number of cents, and each refusal has its own negative number" {
+    assert total(250, 10) == 2250
+    assert total(250, 0) == -1
+    assert total(250, 101) == -2
+    assert total(std.u64.MAX, 2) == -3
+    assert total(std.u64.MAX, 1) == -3
+}

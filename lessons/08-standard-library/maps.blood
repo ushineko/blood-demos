@@ -1,0 +1,38 @@
+/// A `Map` finds a value by key, and keeps the order in which keys were added until one is removed.
+namespace stdlib
+
+pub fn count_words(text: str) -> Map<str, u64> {
+    let counts = Map.new<str, u64>()
+    for word in text.split(" ") {
+        let seen = counts.lookup(word) ?? 0
+        counts.insert(word.clone(), seen + 1)
+    }
+    counts
+}
+
+/// Groups words by their length.
+pub fn by_length(words: Vec<str>) -> Map<u64, Vec<str>> {
+    let groups = Map.new<u64, Vec<str>>()
+    for word in words { groups.push_entry(word.len(), word.clone()) }
+    groups
+}
+
+test "words are counted, and a missing word has no count" {
+    let counts = count_words("to be or not to be")
+    assert counts.get("to")? == 2
+    assert counts.lookup("question").is_none()
+    assert counts.keys() == ["to", "be", "or", "not"]
+}
+
+test "remove moves the last key into the gap, and shift_remove keeps the order" {
+    let quick = count_words("a b c d")
+    let _ = quick.remove("a")
+    assert quick.keys() == ["d", "b", "c"]
+    let ordered = count_words("a b c d")
+    let _ = ordered.shift_remove("a")
+    assert ordered.keys() == ["b", "c", "d"]
+}
+
+test "a map can hold a list for each key" {
+    assert by_length(["one", "two", "three"]).get(3)? == ["one", "two"]
+}

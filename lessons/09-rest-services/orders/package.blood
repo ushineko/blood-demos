@@ -1,0 +1,11 @@
+Package {
+    name: "orders"
+    entry: "orders.main"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    deps: [
+        Dep { name: "shop_rules", source: .Path { path: "../rules" } }
+        Dep { name: "catalog_api", source: .Path { path: "../catalog-api" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "tls", source: .Blood, caps: [.Fs] }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+}

@@ -1,0 +1,33 @@
+/* Breeze Light and Breeze Dark, from the ushineko design system (fynedesygn). */
+:root {
+  color-scheme: light dark;
+  --window: light-dark(rgb(239 240 241), rgb(32 35 38));
+  --view: light-dark(rgb(255 255 255), rgb(20 22 24));
+  --button: light-dark(rgb(252 252 252), rgb(41 44 48));
+  --text: light-dark(rgb(35 38 41), rgb(252 252 252));
+  --quiet: light-dark(rgb(112 125 138), rgb(161 169 177));
+  --line: light-dark(rgb(200 203 207), rgb(60 64 69));
+  --focus: rgb(61 174 233);
+  --negative: rgb(218 68 83);
+}
+body { margin: 0; background: var(--window); color: var(--text); font: 14px/1.5 "Noto Sans", system-ui, sans-serif; }
+main { max-width: 40rem; margin: 0 auto; padding: 1.5rem 1rem; }
+h1 { font-size: 1.3em; }
+h2 { font-size: 1.15em; }
+form { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: end; }
+label { display: grid; gap: 0.25rem; color: var(--quiet); }
+select, input, button {
+  box-sizing: border-box; height: 2.1rem; padding: 0 0.6rem;
+  background: var(--view); color: var(--text); border: 1px solid var(--line); border-radius: 2px; font: inherit;
+}
+input { width: 6rem; }
+button { background: var(--button); }
+button:disabled { color: var(--quiet); }
+:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* The total and the message have their space from the start, so nothing moves when they change. */
+output { width: 13rem; line-height: 2.1rem; }
+#status { min-height: 1.5em; }
+#status.error { padding-left: 0.6rem; border-left: 3px solid var(--negative); }
+table { width: 100%; border-collapse: collapse; background: var(--view); }
+th, td { padding: 0.4rem 0.6rem; border: 1px solid var(--line); text-align: left; overflow-wrap: anywhere; }
+th { color: var(--quiet); font-weight: normal; }

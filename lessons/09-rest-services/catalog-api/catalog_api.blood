@@ -1,0 +1,33 @@
+/// What the catalog service offers: the items the shop sells, and their prices.
+namespace catalog_api
+
+@derive(std.Json, Eq, Show)
+pub struct Item { id: str, name: str, price_cents: u64 }
+
+@derive(std.Json)
+pub struct Health { status: str }
+
+/// An item with this id exists already.
+@derive(Copy)
+pub struct Taken {}
+
+impl http.Status for Taken {
+    fn status(e: Taken) -> u16 { 409 }
+}
+
+/// `@derive(http.Api)` turns this into a router and into a client with the same functions.
+@derive(http.Api)
+pub service Catalog {
+    @http.get(path: "/health")
+    fn health() -> Health
+
+    @http.get(path: "/items")
+    fn list() -> Vec<Item>
+
+    @http.get(path: "/items/{id}")
+    fn get(id: str) -> Item fails { std.NotFound }
+
+    @http.post(path: "/items", status: 201)
+    @http.body(item)
+    fn add(item: Item) -> Item fails { Taken }
+}

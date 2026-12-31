@@ -1,0 +1,24 @@
+/// A `Set` holds each value once.
+namespace stdlib
+
+pub fn tags(text: str) -> Set<str> {
+    let out = Set.new<str>()
+    for tag in text.split(",") { let _ = out.insert(tag.trim()) }
+    out
+}
+
+/// The tags that both lists have.
+pub fn shared_tags(a: str, b: str) -> Vec<str> { Set.intersection(tags(a), tags(b)).items() }
+
+test "a value is stored once, and insert says whether it was new" {
+    let found = tags("red, blue, red")
+    assert found.len() == 2
+    assert !found.insert("red")
+    assert found.insert("green")
+}
+
+test "two sets can be compared" {
+    assert shared_tags("red, blue", "blue, green") == ["blue"]
+    assert tags("red").is_subset(tags("red, blue"))
+    assert Set.difference(tags("red, blue"), tags("blue")).items() == ["red"]
+}

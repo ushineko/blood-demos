@@ -3,8 +3,10 @@
 set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
 here="lessons/05-bindings/blood-library"
-out="build/words"
-mkdir -p "$out"
+mkdir -p build
+# Two runs at the same time must not share programs or logs.
+out="$(mktemp -d build/words.XXXXXX)"
+trap 'rm -rf -- "$out"' EXIT
 
 native() {
     blood build words --release --emit staticlib --emit-header "$out/words.h" -o "$out/libwords.a"

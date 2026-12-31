@@ -1,0 +1,7 @@
+/// The order rules of lesson 09, for the browser.
+Package {
+    name: "shop_rules_wasm"
+    caps: []
+    deps: [Dep { name: "shop_rules", source: .Path { path: "../../09-rest-services/rules" } }]
+    ffi: Ffi { symbols: ["shop_*"] }
+}

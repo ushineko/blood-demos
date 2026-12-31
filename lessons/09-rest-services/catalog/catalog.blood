@@ -1,0 +1,48 @@
+/// The catalog service.
+namespace catalog
+
+/// Keeps the items in memory, so they are gone when the service stops.
+layer InMemory: catalog_api.Catalog {
+    let items: std.sync.Shared<std.sync.Mutex<Vec<catalog_api.Item>>> = std.sync.Shared.new_mutex<Vec<catalog_api.Item>>([
+        catalog_api.Item { id: "pen", name: "Pen", price_cents: 250 },
+        catalog_api.Item { id: "ink", name: "Ink", price_cents: 1200 },
+    ])
+
+    fn health() -> catalog_api.Health { catalog_api.Health { status: "ok" } }
+
+    fn list() -> Vec<catalog_api.Item> { std.sync.Shared.with_mutex(items, { all => all.clone() }) }
+
+    fn get(id: str) -> catalog_api.Item fails { std.NotFound } {
+        std.sync.Shared.with_mutex(items, { all => all.find({ i => i.id == id }) }) ?? fail std.NotFound {}
+    }
+
+    fn add(item: catalog_api.Item) -> catalog_api.Item fails { catalog_api.Taken } {
+        let added = std.sync.Shared.with_mutex(items, { mut all =>
+            if all.any({ i => i.id == item.id }) { false } else { all.push(item.clone()); true }
+        })
+        if !added { fail catalog_api.Taken {} }
+        item.clone()
+    }
+}
+
+test "an item can be added and read back" {
+    provide { InMemory, catalog_api.Catalog.Http.App, http.Call.Loopback } {
+        let api = catalog_api.Catalog.Http.Client { base: "http://local" }
+        let nib = catalog_api.Item { id: "nib", name: "Nib", price_cents: 90 }
+        assert api.add(nib)? == nib
+        assert api.get("nib")? == nib
+        assert api.list()?.len() == 3
+    }
+}
+
+test "each kind of mistake has its own status" {
+    provide { InMemory, catalog_api.Catalog.Http.App } {
+        assert http.call(.Get, "/items/nothing").status == 404
+        assert http.call(.Get, "/nowhere").status == 404
+        assert http.call(.Delete, "/items").status == 405
+        let json = "Content-Type: application/json\r\n"
+        assert http.call(.Post, "/items", json, r#"{"id":"pen","name":"Pen","price_cents":1}"#).status == 409
+        assert http.call(.Post, "/items", json, r#"{"id":"cap"}"#).status == 422
+        assert http.call(.Post, "/items", json, "not json").status == 422
+    }
+}

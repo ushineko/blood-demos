@@ -1,0 +1,25 @@
+namespace orders
+
+/// usage: blood run orders.main -- [PORT] [CATALOG_URL]
+/// Listens on this machine only. Ctrl-C lets open requests finish first.
+pub fn main() fails { std.sys.IoError, std.Malformed, std.Overflow, http.RouteConflict } {
+    provide {
+        std.sys.Host,
+        tls.Disabled,
+        http.LiteralLookup,
+        // The catalog is on this machine and has no certificate. For another machine, use https and a TLS backend.
+        http.ClientFetch(http.ClientFetchConfig { allow_http: true, allow_private_ips: true }),
+    } {
+        let port = std.num.parse_u64(std.sys.Env.arg(0) ?? "8102")?
+        if port > 65_535 { fail std.Overflow {} }
+        let catalog_url = std.sys.Env.arg(1) ?? "http://127.0.0.1:8101"
+        provide { InMemory(catalog_url), Orders.Http.App } {
+            let listener = http.listen(port.to_u16())?
+            defer { std.sys.Net.close(move listener) ?? () }
+            let signals = std.sys.Signals.open([.Int, .Term])?
+            defer signals.close() ?? ()
+            std.sys.Stdio.eprintln("orders: http://127.0.0.1:${std.sys.Net.local_port(listener)?}")
+            http.serve_on_signals(listener, signals, http.ServeOptions {}, { _ => .Continue })?
+        }
+    }
+}

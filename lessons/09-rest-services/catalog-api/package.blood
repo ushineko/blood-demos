@@ -1,0 +1,8 @@
+/// The contract of the catalog service. The service implements it, and its callers use the types and URLs.
+Package {
+    name: "catalog_api"
+    caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
+    deps: [
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+}

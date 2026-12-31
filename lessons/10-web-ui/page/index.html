@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Shop</title>
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" type="module"></script>
+</head>
+<body>
+  <main>
+    <h1>Shop</h1>
+    <form id="order">
+      <label>Item <select id="item" required></select></label>
+      <label>Quantity <input id="quantity" type="number" min="1" step="1" value="1" required></label>
+      <output id="total" for="item quantity"></output>
+      <button id="send" disabled>Order</button>
+    </form>
+    <p id="status" role="status"></p>
+    <h2>Orders</h2>
+    <table>
+      <thead><tr><th>No.</th><th>Item</th><th>Quantity</th><th>Total</th></tr></thead>
+      <tbody id="orders"></tbody>
+    </table>
+  </main>
+</body>
+</html>

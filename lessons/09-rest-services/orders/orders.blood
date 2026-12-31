@@ -1,0 +1,85 @@
+/// The orders service. It asks the catalog service for the price of each order.
+namespace orders
+
+@derive(std.Json, Eq, Show)
+pub struct Order { id: u64, item: str, quantity: u64, total_cents: u64 }
+
+@derive(std.Json)
+pub struct Draft { item: str, quantity: u64 }
+
+@derive(std.Json)
+pub struct Health { status: str }
+
+/// Why an order was not accepted. The caller sees the status.
+@derive(Eq, Show, Copy)
+pub enum Rejected { UnknownItem, BadQuantity, CatalogDown, CatalogSlow }
+
+impl http.Status for Rejected {
+    fn status(e: Rejected) -> u16 {
+        match e {
+            .UnknownItem | .BadQuantity => 422,
+            .CatalogDown => 503,
+            .CatalogSlow => 504,
+        }
+    }
+}
+
+@derive(http.Api)
+pub service Orders {
+    /// Says that this service runs. It does not ask the catalog, so a stopped catalog does not make it look broken.
+    @http.get(path: "/health")
+    fn health() -> Health
+
+    @http.get(path: "/orders")
+    fn list() -> Vec<Order>
+
+    @http.get(path: "/orders/{id}")
+    fn get(id: u64) -> Order fails { std.NotFound }
+
+    @http.post(path: "/orders", status: 201)
+    @http.body(draft)
+    fn add(draft: Draft) -> Order fails { Rejected }
+}
+
+/// How long an order waits for the catalog.
+priv const CATALOG_TIMEOUT_MS: u64 = 1000
+
+priv fn fetch_item(base: str, id: str) -> catalog_api.Item needs { http.Client } fails { http.ClientError } {
+    // The generated URL escapes the id, so an id such as "../health" cannot reach another address.
+    let url = catalog_api.Catalog.Http.Url { prefix: base.clone() }.get(id)
+    let request = http.ClientRequest.get(url).with_timeout(http.ClientTimeout { total_ms: CATALOG_TIMEOUT_MS })
+    http.Client.execute(request)?.filter_status_ok()?.json<catalog_api.Item>()?
+}
+
+/// Asks the catalog service at `base` for a price, and turns every way this can fail into a `Rejected`.
+pub fn price_of(base: str, item: str) -> u64 needs { http.Client } fails { Rejected } {
+    match (try fetch_item(base, item)) {
+        .Ok(found) => found.price_cents,
+        .Err(.Request { kind: .Timeout { .. }, .. }) => fail Rejected.CatalogSlow,
+        .Err(.Response { status: 404, .. }) => fail Rejected.UnknownItem,
+        .Err(_) => fail Rejected.CatalogDown,
+    }
+}
+
+/// Keeps the orders in memory, so they are gone when the service stops.
+layer InMemory(catalog_url: str): Orders needs { http.Client } {
+    let orders: std.sync.Shared<std.sync.Mutex<Vec<Order>>> = std.sync.Shared.new_mutex<Vec<Order>>([])
+
+    fn health() -> Health { Health { status: "ok" } }
+
+    fn list() -> Vec<Order> { std.sync.Shared.with_mutex(orders, { all => all.clone() }) }
+
+    fn get(id: u64) -> Order fails { std.NotFound } {
+        std.sync.Shared.with_mutex(orders, { all => all.find({ o => o.id == id }) }) ?? fail std.NotFound {}
+    }
+
+    fn add(draft: Draft) -> Order fails { Rejected } {
+        let price = price_of(catalog_url, draft.item)?
+        let total = try { shop_rules.total(price, draft.quantity)? } catch { _ => fail Rejected.BadQuantity }
+        std.sync.Shared.with_mutex(orders, { mut all =>
+            let made = Order { id: all.len() + 1, item: draft.item.clone(), quantity: draft.quantity, total_cents: total }
+            all.push(made.clone())
+            made
+        })
+    }
+}

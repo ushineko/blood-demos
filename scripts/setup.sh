@@ -2,20 +2,23 @@
 # Check the tools the demos need, write the Clang wrapper for wgpu-native, and fetch the
 # packages pinned in package.lock. A missing tool is reported and never installed.
 #
-# usage: scripts/setup.sh [--no-gui]
+# usage: scripts/setup.sh [--no-gui] [--no-browser]
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 prefix="${WGPU_NATIVE_PREFIX:-$HOME/.local/wgpu-native}"
 wgpu_tag="v29.0.1.1"
 gui=1
+browser=1
 missing=0
 
-case "${1:-}" in
-    "") ;;
-    --no-gui) gui=0 ;;
-    *) printf 'usage: scripts/setup.sh [--no-gui]\n' >&2; exit 2 ;;
-esac
+for option in "$@"; do
+    case "$option" in
+        --no-gui) gui=0 ;;
+        --no-browser) browser=0 ;;
+        *) printf 'usage: scripts/setup.sh [--no-gui] [--no-browser]\n' >&2; exit 2 ;;
+    esac
+done
 
 ok() { printf 'ok       %s\n' "$*"; }
 need() { printf 'missing  %s\n' "$*" >&2; missing=1; }
@@ -46,8 +49,16 @@ else
     need "clang 19 or newer"
 fi
 have shellcheck "checks the scripts"
-have node "runs WebAssembly in lesson 05"
-have wasm-ld "links WebAssembly in lesson 05"
+have node "runs WebAssembly in lesson 05 and the browser test in lesson 10"
+have wasm-ld "links WebAssembly in lessons 05 and 10"
+have curl "sends requests in lessons 09 and 10"
+
+if ((browser)); then
+    # env.sh finds the browser, so both scripts agree on which one it is.
+    # shellcheck source=scripts/env.sh
+    source "$root/scripts/env.sh"
+    if [[ -n "$CHROME" ]]; then ok "browser $CHROME"; else need "chromium: used by lesson 10, or use --no-browser"; fi
+fi
 
 if ((gui)); then
     if [[ "$(cat "$prefix/wgpu-native-meta/wgpu-native-git-tag" 2>/dev/null || true)" == "$wgpu_tag" ]]; then

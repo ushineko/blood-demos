@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Check everything in this repository, and name whatever fails.
 #
-# usage: scripts/check.sh [--no-gui]
-#   --no-gui  skip everything that needs wgpu-native: the packages in spikes/ and the window test
+# usage: scripts/check.sh [--no-gui] [--no-browser]
+#   --no-gui      skip everything that needs wgpu-native: the packages in spikes/ and the window test
+#   --no-browser  skip the test of lesson 10 that needs Chromium
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -10,12 +11,15 @@ cd "$root"
 # shellcheck source=scripts/env.sh
 source scripts/env.sh
 gui=1
+browser=1
 
-case "${1:-}" in
-    "") ;;
-    --no-gui) gui=0 ;;
-    *) printf 'usage: scripts/check.sh [--no-gui]\n' >&2; exit 2 ;;
-esac
+for option in "$@"; do
+    case "$option" in
+        --no-gui) gui=0 ;;
+        --no-browser) browser=0 ;;
+        *) printf 'usage: scripts/check.sh [--no-gui] [--no-browser]\n' >&2; exit 2 ;;
+    esac
+done
 
 logs="$(mktemp -d)"
 trap 'rm -rf -- "$logs"' EXIT
@@ -52,7 +56,11 @@ check_package() {
 # A lesson can hold several packages. Its README and its check.sh cover all of them.
 check_lesson() {
     local dir="$1"
-    if [[ -x "$dir/check.sh" ]]; then run "$dir: check.sh" "$dir/check.sh"; fi
+    if [[ "$dir" == lessons/10-web-ui ]] && ((!browser)); then
+        printf 'skip  %s: check.sh\n' "$dir"
+    elif [[ -x "$dir/check.sh" ]]; then
+        run "$dir: check.sh" "$dir/check.sh"
+    fi
     run "$dir: has a README" test -f "$dir/README.md"
     if grep -qs '^```console$' "$dir/README.md"; then run "$dir: README" scripts/test-readme.sh "$dir/README.md"; fi
 }

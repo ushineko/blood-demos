@@ -1,0 +1,76 @@
+/// Serves the page, and passes its requests on to the two services of lesson 09. The page then talks to one
+/// address only, so the services need no permission for requests from other sites (CORS).
+namespace shop_web
+
+pub struct Asset { path: str, content_type: str, bytes: Vec<u8> }
+
+/// Where the services are.
+pub struct Upstream { catalog: str, orders: str }
+
+/// Longer than the second that `orders` waits for the catalog, so its answer still arrives.
+priv const UPSTREAM_TIMEOUT_MS: u64 = 3000
+
+/// The page may load its own files and nothing else. WebAssembly needs its own permission.
+priv const CONTENT_POLICY: str = "default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; frame-ancestors 'none'"
+
+/// The files are read once, at the start. A request can only name one of these, so it cannot reach other files.
+pub fn load_assets(page: str, wasm: str) -> Vec<Asset> needs { std.sys.Fs } fails { std.sys.IoError } {
+    [
+        Asset { path: "/", content_type: "text/html; charset=utf-8", bytes: std.sys.Fs.read("$page/index.html")? },
+        Asset { path: "/app.js", content_type: "text/javascript", bytes: std.sys.Fs.read("$page/app.js")? },
+        Asset { path: "/style.css", content_type: "text/css", bytes: std.sys.Fs.read("$page/style.css")? },
+        Asset { path: "/rules.wasm", content_type: "application/wasm", bytes: std.sys.Fs.read(wasm)? },
+    ]
+}
+
+/// Sends a request to a service, and gives its status and JSON to the page.
+priv fn forward(move request: http.ClientRequest) -> http.Response needs { http.Client } {
+    let timed = request.with_timeout(http.ClientTimeout { total_ms: UPSTREAM_TIMEOUT_MS })
+    match (try http.Client.execute(timed)) {
+        .Ok(answer) => http.Response.bytes(answer.status, answer.bytes().to_vec())
+            .with_content_type("application/json"),
+        .Err(.Request { kind: .Timeout { .. }, .. }) => http.Response.status(504),
+        .Err(_) => http.Response.status(502),
+    }
+}
+
+/// Another site can make a browser send a form or plain text here without asking, but not JSON.
+priv fn is_json(req: http.Request) -> bool {
+    std.text.ascii_lower_str(req.header("Content-Type") ?? "").starts_with("application/json")
+}
+
+/// Each route needs its own number. The files start here, after the routes for the services.
+priv const FIRST_ASSET: u32 = 10
+
+layer Site(assets: Vec<Asset>, upstream: Upstream): http.App needs { http.Client } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/api/items", 1)?
+        b.add(.Get, "/api/orders", 2)?
+        b.add(.Post, "/api/orders", 3)?
+        for i in 0..assets.len() { b.add(.Get, assets[i].path, FIRST_ASSET + i.to_u32())? }
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(answer) { return answer }
+        match req.route_id {
+            1 => forward(http.ClientRequest.get("${upstream.catalog}/items")),
+            2 => forward(http.ClientRequest.get("${upstream.orders}/orders")),
+            3 => {
+                if !is_json(req) { return http.Response.status(415) }
+                let request = http.ClientRequest.post("${upstream.orders}/orders")
+                let body = req.body_bytes().to_vec()
+                match (try request.with_header("Content-Type", "application/json")) {
+                    .Ok(typed) => forward(typed.with_bytes_body(body)),
+                    .Err(_) => http.Response.status(500),
+                }
+            }
+            _ => {
+                let .Some(asset) = assets.get_view((req.route_id - FIRST_ASSET).to_u64()) else { return http.Response.status(404) }
+                http.Response.bytes(200, asset.bytes.clone())
+                    .with_content_type(asset.content_type)
+                    .with_header("Content-Security-Policy", CONTENT_POLICY)
+                    .with_header("X-Content-Type-Options", "nosniff")
+            }
+        }
+    }
+}

@@ -1,0 +1,29 @@
+namespace shop_rules
+
+pub const MAX_QUANTITY: u64 = 100
+/// From this quantity on, an order costs 10% less.
+pub const DISCOUNT_FROM: u64 = 10
+
+@derive(Eq, Show, Copy)
+pub enum Refused { NoQuantity, TooMany, TooExpensive }
+
+/// The price of an order in cents. The discount is rounded in favour of the shop.
+pub fn total(price_cents: u64, quantity: u64) -> u64 fails { Refused } {
+    if quantity == 0 { fail Refused.NoQuantity }
+    if quantity > MAX_QUANTITY { fail Refused.TooMany }
+    let full = try { price_cents.checked_mul(quantity)? } catch { _ => fail Refused.TooExpensive }
+    if quantity >= DISCOUNT_FROM { full - full / 10 } else { full }
+}
+
+test "ten or more cost 10% less" {
+    assert total(250, 9)? == 2250
+    assert total(250, 10)? == 2250
+    assert total(333, 11)? == 3297
+}
+
+test "a quantity outside 1 to 100, or a price that does not fit, is refused" {
+    assert (try total(250, 0)) == .Err(Refused.NoQuantity)
+    assert total(250, 100)? == 22_500
+    assert (try total(250, 101)) == .Err(Refused.TooMany)
+    assert (try total(std.u64.MAX, 2)) == .Err(Refused.TooExpensive)
+}

@@ -1,0 +1,23 @@
+namespace stdlib
+
+priv fn say(line: str) needs { std.sys.Stdio } fails { std.sys.IoError } { std.sys.Stdio.write_out("$line\n")? }
+
+pub fn main() fails { std.sys.IoError, std.NotFound, std.Malformed } {
+    provide { std.sys.Host } {
+        let (key, value) = setting("query = a=b")?
+        say("strings  ${slug("  The Left Hand ")}, $key is $value")?
+        say("lists    ${even_squares([1, 2, 3, 4])}, latest ${latest(["a", "b", "c", "d"], 2)}")?
+        let counts = count_words("to be or not to be").entries()
+        say("maps     $counts, by length ${by_length(["one", "two", "three"]).entries()}")?
+        say("sets     ${shared_tags("red, blue", "blue, green")}")?
+        let books = shelf()
+        newest_first(mut books)
+        say("sorting  ${std.text.join(books.map({ b => b.title.clone() }), ", ")}")?
+        say("json     ${std.json.encode(Loan { book: "Ubik", days: 14 })}")?
+        if read_loan(r#"{"book":"Ubik","days":-1}"#) is .Err(why) { say("json     $why")? }
+        say("time     due ${due("2026-12-31", 14)?}")?
+        say("time     ${hours_between("2026-12-31T22:00:00Z", "2027-01-01T01:00:00+01:00")?} hours apart")?
+        std.sys.Fs.make_dir_all("build")?
+        say("files    lines in build/stdlib.txt: ${add_line("build/stdlib.txt", "one more")?}")?
+    }
+}

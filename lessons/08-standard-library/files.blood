@@ -1,0 +1,29 @@
+/// Files are a service, so a function that uses them says so with `needs { std.sys.Fs }`.
+namespace stdlib
+
+/// Adds one line to a file, and creates the file when it does not exist.
+pub fn add_line(path: str, line: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let text = if std.sys.Fs.exists(path)? { std.sys.Fs.read_text(path)? } else { "" }
+    text.push(line)
+    text.push("\n")
+    std.sys.write_text(path, text)?
+    text.lines().len()
+}
+
+test "a line is added to what the file had" {
+    provide { std.sys.MemFs } {
+        assert add_line("notes.txt", "first")? == 1
+        assert add_line("notes.txt", "second")? == 2
+        assert std.sys.Fs.read_text("notes.txt")? == "first\nsecond\n"
+    }
+}
+
+test "the same code works on the real disk" {
+    provide { std.sys.Host } {
+        let dir = std.r#test.TempDir.with_prefix("stdlib")?
+        defer { dir.close() ?? () }
+        let path = std.path.join(dir.path(), "notes.txt")
+        assert add_line(path, "first")? == 1
+        assert add_line(path, "second")? == 2
+    }
+}

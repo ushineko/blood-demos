@@ -1,0 +1,47 @@
+namespace shop_web
+
+priv fn assets() -> Vec<Asset> {
+    [
+        Asset { path: "/", content_type: "text/html", bytes: std.bytes.of_str("<p>page") },
+        Asset { path: "/style.css", content_type: "text/css", bytes: std.bytes.of_str("p {}") },
+    ]
+}
+
+priv fn upstream() -> Upstream { Upstream { catalog: "http://catalog", orders: "http://orders" } }
+
+test "only the listed files are served, with a content policy" {
+    provide { http.Client.Stub(.empty()), Site(assets(), upstream()) } {
+        let page = http.call(.Get, "/")
+        assert page.status == 200
+        assert (page.header("Content-Security-Policy") ?? "").contains("default-src 'self'")
+        assert http.call(.Get, "/style.css").header("Content-Type") == .Some("text/css")
+        assert http.call(.Get, "/package.blood").status == 404
+        assert http.call(.Get, "/../server/web.blood").status != 200
+    }
+}
+
+test "a service's answer reaches the page with its status" {
+    provide { http.Client.Stub(.empty()), Site(assets(), upstream()) } {
+        http.ClientStubCtrl.on_get("/items", 200, "[]")
+        http.ClientStubCtrl.on_post("/orders", 422, "{}")
+        assert http.call(.Get, "/api/items").status == 200
+        assert http.call(.Post, "/api/orders", "Content-Type: application/json\r\n", "{}").status == 422
+    }
+}
+
+test "a form from another site is not passed on" {
+    provide { http.Client.Stub(.empty()), Site(assets(), upstream()) } {
+        http.ClientStubCtrl.on_post("/orders", 201, "{}")
+        assert http.call(.Post, "/api/orders", "Content-Type: text/plain\r\n", "{}").status == 415
+        assert http.ClientStubCtrl.request_count() == 0
+    }
+}
+
+test "a service that is down or slow gives a defined error" {
+    provide { http.Client.Stub(.empty()), Site(assets(), upstream()) } {
+        http.ClientStubCtrl.on_error(.Get, .Exact { path: "/items" }, .Connect { detail: "refused" })
+        http.ClientStubCtrl.on_error(.Get, .Exact { path: "/orders" }, .Timeout { phase: .Header })
+        assert http.call(.Get, "/api/items").status == 502
+        assert http.call(.Get, "/api/orders").status == 504
+    }
+}

@@ -1,0 +1,36 @@
+/// Sorting changes the list in place. `sort` needs a type with an order; `sort_by` takes the order as a function.
+namespace stdlib
+
+@derive(Eq, Show)
+pub struct Book { title: str, year: u64 }
+
+/// Newest first. Books of the same year are sorted by title.
+pub fn newest_first(mut books: Vec<Book>) {
+    books.sort_by({ a, b => b.year.cmp(a.year).then(a.title.cmp(b.title)) })
+}
+
+pub fn shelf() -> Vec<Book> {
+    [
+        Book { title: "Solaris", year: 1961 },
+        Book { title: "Ubik", year: 1969 },
+        Book { title: "The Left Hand of Darkness", year: 1969 },
+    ]
+}
+
+test "books are sorted by year, and by title within a year" {
+    let books = shelf()
+    newest_first(mut books)
+    assert books.map({ b => b.title.clone() }) == ["The Left Hand of Darkness", "Ubik", "Solaris"]
+}
+
+test "sorting by a key keeps equal items in their old order" {
+    let books = shelf()
+    books.sort_by_key({ b => b.year })
+    assert books.map({ b => b.title.clone() }) == ["Solaris", "Ubik", "The Left Hand of Darkness"]
+}
+
+test "a sorted list can be searched quickly" {
+    let years: Vec<u64> = [1969, 1961, 1984]
+    years.sort()
+    assert years.binary_search(1969)? == 1
+}

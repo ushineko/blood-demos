@@ -180,12 +180,12 @@ Work stops for review after each phase.
 
 ### Standard library, services and web
 
-- [ ] AC26: Lesson 08 has a runnable example and a test for each of: strings, lists, maps, sets, sorting, JSON, time and
+- [x] AC26: Lesson 08 has a runnable example and a test for each of: strings, lists, maps, sets, sorting, JSON, time and
       files.
-- [ ] AC27: Two REST services run as separate processes on loopback. `curl` creates and reads a record, and one service
+- [x] AC27: Two REST services run as separate processes on loopback. `curl` creates and reads a record, and one service
       gets data from the other over HTTP.
-- [ ] AC28: When the second service is stopped or slow, the first one answers with a defined error within its timeout.
-- [ ] AC29: A real browser loads the web frontend, creates a record through the REST service and shows it.
+- [x] AC28: When the second service is stopped or slow, the first one answers with a defined error within its timeout.
+- [x] AC29: A real browser loads the web frontend, creates a record through the REST service and shows it.
 
 ### Runbook
 

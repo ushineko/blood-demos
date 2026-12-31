@@ -9,8 +9,7 @@ This is an experiment. The plan is in
 
 ## Status
 
-Phases 1 to 3 of 6 are written. Lessons on the standard library, REST services, a web frontend, and a GUI in the
-ushineko style come next.
+Phases 1 to 4 of 6 are written. A GUI in the ushineko style and a larger program that joins the parts come next.
 
 | Directory | Content |
 |---|---|
@@ -21,6 +20,9 @@ ushineko style come next.
 | [`lessons/05-bindings`](lessons/05-bindings/README.md) | C libraries, C and JavaScript calling Blood, running other programs |
 | [`lessons/06-crypto-tls`](lessons/06-crypto-tls/README.md) | Hashing, signing, encryption and TLS on two backends, all unaudited |
 | [`lessons/07-tooling`](lessons/07-tooling/README.md) | `check`, `lint`, `map`, `show`, `bench`, `profile`, `lsp` |
+| [`lessons/08-standard-library`](lessons/08-standard-library/README.md) | Strings, lists, maps, sets, sorting, JSON, time, files |
+| [`lessons/09-rest-services`](lessons/09-rest-services/README.md) | Two REST services, and what happens when one is slow or down |
+| [`lessons/10-web-ui`](lessons/10-web-ui/README.md) | A web page that runs Blood rules as WebAssembly |
 | [`spikes/live-window`](spikes/live-window/README.md) | A native window that stores its clicks in SQLite |
 
 ## Before using Blood for real work
@@ -48,7 +50,7 @@ source scripts/env.sh
 ```
 
 `check.sh` also runs the commands in each lesson's README and compares their output. `setup.sh` and `check.sh` take
-`--no-gui`, which skips everything that needs `wgpu-native`. `env.sh` puts `blood` in the current shell only.
+`--no-gui`, which skips everything that needs `wgpu-native`, and `--no-browser`, which skips the test in Chromium. `env.sh` puts `blood` in the current shell only.
 
 ## License
 
