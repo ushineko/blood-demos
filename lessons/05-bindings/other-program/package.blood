@@ -1,0 +1,1 @@
+Package { name: "other_program", entry: "other_program.main", caps: [.Process, .Stdio] }

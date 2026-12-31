@@ -1,0 +1,60 @@
+/// Checks both backends against published test vectors. The keys below are printed in public documents, so
+/// they protect nothing.
+namespace crypto_tls
+
+fn hex(s: str) -> Vec<u8> { std.enc.hex_decode_vec(s) ?? [] }
+
+/// RFC 4231, test case 2.
+fn hmac_vector() needs { crypto.Crypto, std.test.Asserts } fails { crypto.Error } {
+    let tag = crypto.hmac.sha256("Jefe", "what do ya want for nothing?")?
+    assert std.enc.hex_str(tag) == "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+    assert tag_matches("Jefe", "what do ya want for nothing?", tag)?
+    assert !tag_matches("Jefe", "what do ya want for something?", tag)?
+}
+
+/// From src/test.c in the Argon2 reference implementation: version 19, 2 passes, 64 MiB, 1 lane.
+fn argon2_vector() needs { crypto.Crypto, std.test.Asserts } fails { crypto.Error } {
+    let params = crypto.argon2.Params { iterations: 2, parallelism: 1 }
+    let out = crypto.argon2.hash("password", "somesalt", params, 32)?
+    assert std.enc.hex_str(out) == "09316115d5cf24ed5a15a31a3ba326e5cf32edc24702987c02b6566f61913cf7"
+}
+
+/// RFC 8032, section 7.1, test 2.
+fn ed25519_vector() needs { crypto.Crypto, std.test.Asserts } fails { crypto.Error } {
+    let seed = hex("4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb")
+    let (public, signature) = sign(seed, hex("72"))?
+    assert std.enc.hex_str(public.to_bytes()) == "3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c"
+    assert std.enc.hex_str(signature.to_bytes()) == "92a009a9f0d4cab8720e820b5f642540a2b27b5416503f8fb3762223ebdb69da085ac1e43e15996e458f3613d0f11d8c387b2eaeb4302aeeb00d291612bb0c00"
+    assert public.verify(hex("72"), signature)
+    assert !public.verify(hex("73"), signature)
+}
+
+/// Test case 4 of the AES-GCM specification by McGrew and Viega, which NIST standardized. The label is binary
+/// here, so this calls the package directly.
+fn aes_gcm_vector() needs { crypto.Crypto, std.test.Asserts } fails { crypto.Error } {
+    let key = crypto.aes_gcm.Key.from_bytes(hex("feffe9928665731c6d6a8f9467308308"))?
+    defer key.wipe()
+    let nonce = crypto.aes_gcm.Nonce.from_bytes(hex("cafebabefacedbaddecaf888"))?
+    let label = hex("feedfacedeadbeeffeedfacedeadbeefabaddad2")
+    let plain = hex("d9313225f88406e5a55909c5aff5269a86a7a9531534f7da2e4c303d8a318a721c3c0c95956809532fcf0e2449a6b525b16aedf5aa0de657ba637b39")
+    let sealed = key.seal(nonce, label, plain)?
+    assert std.enc.hex_str(sealed) == "42831ec2217774244b7221b784d0d49ce3aa212f2c02a4e035c17e2329aca12e21d514b25466931c7d8f6a5aac84aa051ba30b396a0aac973d58e0915bc94fbc3221a5db94fae95ae7121a47"
+    assert key.open(nonce, label, sealed)? == plain
+    sealed[0] ^= 1
+    assert (try key.open(nonce, label, sealed)) is .Err(_)
+}
+
+fn all_vectors() needs { crypto.Crypto, std.test.Asserts } fails { crypto.Error } {
+    hmac_vector()?
+    argon2_vector()?
+    ed25519_vector()?
+    aes_gcm_vector()?
+}
+
+test "crypto.awslc matches the published vectors" {
+    provide { crypto.awslc.Sys, crypto.awslc.Live } { all_vectors()? }
+}
+
+test "crypto.Unaudited matches the published vectors" {
+    provide { crypto.Unaudited } { all_vectors()? }
+}

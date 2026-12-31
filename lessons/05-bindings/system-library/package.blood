@@ -1,0 +1,10 @@
+/// `libs: ["z"]` links the zlib that the Linux distribution installed. No C is compiled here.
+Package {
+    name: "system_library"
+    entry: "system_library.main"
+    caps: [.Stdio]
+    ffi: Ffi {
+        symbols: ["zlibVersion", "compressBound", "compress2", "uncompress", "crc32"]
+        linux: Link { libs: ["z"] }
+    }
+}

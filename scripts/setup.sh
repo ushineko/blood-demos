@@ -27,10 +27,11 @@ have() {
 export PATH="$HOME/.blood/bin:$PATH"
 pinned="$(sed -n 's/^ *toolchain: "\(.*\)".*/\1/p' "$root/workspace.blood")"
 if ! command -v blood >/dev/null; then
-    need "blood $pinned: see README.md, Install"
+    need "blood $pinned: see docs/runbook-linux.md"
 else
-    # `|| true`: with the pinned version absent, blood itself refuses to start here.
-    found="$(cd "$root" && blood --version 2>/dev/null | awk '{print $2}' || true)"
+    # With the pinned version absent, blood itself refuses to start here, and `found` stays empty.
+    found="$(cd "$root"; blood --version 2>/dev/null || true)"
+    found="$(awk '{print $2}' <<<"$found")"
     if [[ "$found" == "$pinned" ]]; then
         ok "blood $pinned"
     else
@@ -45,12 +46,14 @@ else
     need "clang 19 or newer"
 fi
 have shellcheck "checks the scripts"
+have node "runs WebAssembly in lesson 05"
+have wasm-ld "links WebAssembly in lesson 05"
 
 if ((gui)); then
     if [[ "$(cat "$prefix/wgpu-native-meta/wgpu-native-git-tag" 2>/dev/null || true)" == "$wgpu_tag" ]]; then
         ok "wgpu-native $wgpu_tag"
     else
-        need "wgpu-native $wgpu_tag in $prefix: see README.md, Install"
+        need "wgpu-native $wgpu_tag in $prefix: see docs/runbook-linux.md"
     fi
     for tool in Xvfb weston xdotool sqlite3 magick; do
         have "$tool" "used by scripts/test-live-window.sh"

@@ -1,0 +1,72 @@
+/// Lesson 06: four everyday operations. Nothing here names a backend, so each one runs on both.
+namespace crypto_tls
+
+/// 32 random bytes from the operating system, for a key that lives only as long as this program.
+fn random_32() -> [u8; 32] needs { std.sys.Random } fails { std.os.Errno } {
+    let bytes = std.sys.Random.bytes(32)?
+    let out: [u8; 32] = [0; 32]
+    let _ = std.slice.copy_bytes(mut out, bytes)
+    out
+}
+
+/// Proves that a message came from someone who has the key. Compare tags in constant time, never with `==`.
+fn tag_matches(key: [u8], message: [u8], tag: [u8; 32]) -> bool needs { crypto.Crypto } fails { crypto.Error } {
+    std.crypto.ct_eq(crypto.hmac.sha256(key, message)?, tag)
+}
+
+/// Turns a password into bytes that can be stored. The salt has to be random and different for each user.
+/// These costs are the second recommendation of RFC 9106: 64 MiB, 3 passes, 4 lanes.
+fn hash_password(password: str, salt: [u8]) -> Vec<u8> needs { crypto.Crypto } fails { crypto.Error } {
+    crypto.argon2.hash(password, salt, crypto.argon2.Params {}, 32)?
+}
+
+/// Encrypts a message, and protects `label` from changes without hiding it. A nonce must never be used twice
+/// with the same key.
+fn seal(key: [u8], nonce: [u8], label: str, message: str) -> Vec<u8> needs { crypto.Crypto } fails { crypto.Error } {
+    let k = crypto.aes_gcm.Key.from_bytes(key)?
+    defer k.wipe()
+    k.seal(crypto.aes_gcm.Nonce.from_bytes(nonce)?, label, message)?
+}
+
+fn open(key: [u8], nonce: [u8], label: str, sealed: [u8]) -> Vec<u8> needs { crypto.Crypto } fails { crypto.Error } {
+    let k = crypto.aes_gcm.Key.from_bytes(key)?
+    defer k.wipe()
+    k.open(crypto.aes_gcm.Nonce.from_bytes(nonce)?, label, sealed)?
+}
+
+/// Signs with a private key, and checks with the public one.
+fn sign(seed: [u8], message: [u8]) -> (crypto.ed25519.PublicKey, crypto.ed25519.Signature)
+    needs { crypto.Crypto } fails { crypto.Error }
+{
+    let secret = crypto.ed25519.SecretKey.from_bytes(seed)?
+    defer secret.wipe()
+    (secret.public_key()?, secret.sign(message)?)
+}
+
+/// Runs each operation once, with keys that are thrown away, and prints what an attacker's change does.
+fn tour(backend: str) needs { crypto.Crypto, std.sys.Random, std.sys.Stdio }
+    fails { crypto.Error, std.os.Errno, std.sys.IoError }
+{
+    let key = random_32()?
+    let say = "$backend\n"
+
+    let tag = crypto.hmac.sha256(key, "pay 10")?
+    say.push("  HMAC:     pay 10 ${verdict(tag_matches(key, "pay 10", tag)?)}, pay 99 ${verdict(tag_matches(key, "pay 99", tag)?)}\n")
+
+    let salt = std.sys.Random.bytes(16)?
+    let stored = hash_password("correct horse", salt)?
+    say.push("  Argon2id: right password ${verdict(std.crypto.ct_eq(hash_password("correct horse", salt)?, stored))}")
+    say.push(", wrong password ${verdict(std.crypto.ct_eq(hash_password("battery staple", salt)?, stored))}\n")
+
+    let (public, signature) = sign(random_32()?, "release 1.0")?
+    say.push("  Ed25519:  release 1.0 ${verdict(public.verify("release 1.0", signature))}, release 6.6 ${verdict(public.verify("release 6.6", signature))}\n")
+
+    let nonce = std.sys.Random.bytes(12)?
+    let sealed = seal(key, nonce, "to: ana", "meet at noon")?
+    let read = (try open(key, nonce, "to: ana", sealed)) is .Ok(_)
+    let relabelled = (try open(key, nonce, "to: bob", sealed)) is .Ok(_)
+    say.push("  AES-GCM:  right label ${verdict(read)}, changed label ${verdict(relabelled)}\n")
+    std.sys.Stdio.write_out(say)?
+}
+
+fn verdict(ok: bool) -> str { if ok { "accepted" } else { "refused" } }

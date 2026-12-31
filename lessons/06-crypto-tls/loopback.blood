@@ -1,0 +1,144 @@
+/// A TLS 1.3 client and server that talk over a real socket on this machine.
+namespace crypto_tls
+
+/// Why a connection ended early, in words.
+@derive(Show)
+struct Ended { why: str }
+
+/// A private authority, and a server certificate that it issued. Both keys come from the operating system,
+/// and both certificates expire after an hour.
+struct Identity { authority: Vec<u8>, certificate: Vec<u8>, key: [u8; 32] }
+
+fn issue(host: str, now: std.time.Timestamp) -> Identity needs { std.sys.Random } fails { Ended } {
+    try {
+        let hour: i64 = 3_600_000_000_000
+        let validity = tls.CertValidity {
+            not_before: std.time.Timestamp { ns: now.ns - hour },
+            not_after: std.time.Timestamp { ns: now.ns + hour },
+        }
+        let authority_key = random_32()?
+        let key = random_32()?
+        let authority = tls.cert_ca_p256(tls.CertAuthority {
+            common_name: "Blood demo authority", key: authority_key, serial: serial()?, validity,
+        })?
+        let certificate = tls.cert_leaf_p256(host, validity, authority, authority_key, key, serial()?)?
+        Identity { authority, certificate, key }
+    } catch {
+        _ => fail Ended { why: "could not issue a certificate" },
+    }
+}
+
+fn serial() -> [u8; 16] needs { std.sys.Random } fails { std.os.Errno } {
+    let out: [u8; 16] = [0; 16]
+    let _ = std.slice.copy_bytes(mut out, std.sys.Random.bytes(16)?)
+    out[0] = 1
+    out
+}
+
+/// Repeats the handshake step until the connection is open. The sockets do not block, so it sleeps in between.
+fn settle(move start: tls.io.Handshake) -> tls.io.Stream
+    needs { std.sys.Clock, std.sys.Net, tls.Tls } fails { Ended }
+{
+    loop (hs: tls.io.Handshake = start, left: u64 = 5_000) {
+        match try hs.advance() {
+            .Err(e) => fail Ended { why: "$e" },
+            .Ok(.Open { stream }) => break stream,
+            .Ok(.Waiting { hs: waiting }) => {
+                if left == 0 {
+                    waiting.close()
+                    fail Ended { why: "the handshake took too long" }
+                }
+                std.sys.Clock.sleep(std.time.millis(1))
+                continue(waiting, left - 1)
+            }
+        }
+    }
+}
+
+/// Reads until something arrives, and returns the stream together with the text.
+fn receive(move start: tls.io.Stream) -> (tls.io.Stream, str)
+    needs { std.sys.Clock, std.sys.Net, tls.Tls } fails { Ended }
+{
+    let got = std.bytes.Bytes.new()
+    loop (s: tls.io.Stream = start, left: u64 = 5_000) {
+        let (next, flow) = s.read(mut got)
+        if !got.is_empty() { break (next, got.to_str() ?? "") }
+        if left == 0 || !(flow is .Blocked | .Moved { .. }) {
+            next.close()
+            fail Ended { why: "the other side sent nothing" }
+        }
+        std.sys.Clock.sleep(std.time.millis(1))
+        continue(next, left - 1)
+    }
+}
+
+fn send(move s: tls.io.Stream, text: str) -> tls.io.Stream
+    needs { std.sys.Clock, std.sys.Net, tls.Tls } fails { Ended }
+{
+    let (next, _) = s.write(text)
+    for _ in 0..5_000 {
+        match next.flush() {
+            .Done => return next,
+            .Pending => std.sys.Clock.sleep(std.time.millis(1)),
+            .Failed { .. } => break,
+        }
+    }
+    next.close()
+    fail Ended { why: "the message was not sent" }
+}
+
+/// Accepts one connection, reads a message and answers it.
+fn serve(listener: std.os.Fd, id: Identity) -> str
+    needs { std.sys.Clock, std.sys.Net, std.sys.Random, tls.Tls } fails { Ended }
+{
+    let seed = random_32() ?? fail Ended { why: "no random bytes" }
+    let key = tls.ServerKey.p256(id.key) ?? fail Ended { why: "the server key is not valid" }
+    let config = tls.ServerConfig {
+        identities: [tls.ServerIdentity { chain: [id.certificate.clone()], key, names: [] }],
+        fallback: .Some(0),
+    }
+    let server = tls.Tls.open_server(move config) ?? fail Ended { why: "the server configuration was refused" }
+    defer tls.Tls.close_server(move server)
+    let fd = std.sys.Net.accept(listener) ?? fail Ended { why: "accept failed" }
+    std.sys.Net.set_nonblocking(fd, true) ?? ()
+    let hs = tls.io.Handshake.server_manual(server, move fd, seed) ?? fail Ended { why: "the handshake did not start" }
+    let (stream, text) = receive(settle(move hs)?)?
+    let answered = send(move stream, "hello, $text")?
+    answered.close()
+    text
+}
+
+/// Connects, checks the server's certificate against `authority` and `host`, sends a message and returns the answer.
+fn ask(port: u16, host: str, authority: [u8], now: std.time.Timestamp, text: str) -> str
+    needs { std.sys.Clock, std.sys.Net, std.sys.Random, tls.Tls } fails { Ended }
+{
+    let roots = tls.TrustStore.new()
+    roots.insert_der(authority) ?? fail Ended { why: "the authority is not a certificate" }
+    let config = tls.ClientConfig { server_name: tls.ServerName.Dns { name: host.clone() }, roots, alpn: [] }
+    let seed = random_32() ?? fail Ended { why: "no random bytes" }
+    let fd = std.sys.Net.connect(std.sys.SocketAddr.localhost(port), .None) ?? fail Ended { why: "connect failed" }
+    std.sys.Net.set_nonblocking(fd, true) ?? ()
+    let hs = tls.io.Handshake.client_manual(move config, move fd, seed, now) ?? fail Ended { why: "the handshake did not start" }
+    let stream = send(settle(move hs)?, text)?
+    let (done, answer) = receive(move stream)?
+    done.close()
+    answer
+}
+
+/// Runs both sides at once. The client trusts `trusted`, expects `host`, and thinks that the time is `now`.
+fn exchange(id: Identity, trusted: [u8], host: str, now: std.time.Timestamp) -> str
+    needs { std.sys.Clock, std.sys.Net, std.sys.Random, std.tasks.Tasks, tls.Tls } fails { Ended }
+{
+    let listener = std.sys.Net.listen(std.sys.SocketAddr.localhost(0), std.sys.ListenOptions {})
+        ?? fail Ended { why: "listen failed" }
+    defer std.sys.Net.close_quiet(move listener)
+    let port = std.sys.Net.local_port(listener) ?? fail Ended { why: "no port" }
+    let answer = scope {
+        let server = fork { serve(listener, id)? }
+        let answer = try ask(port, host, trusted, now, "ana")
+        // When the client refuses the certificate, the server's side ends with a failure as well.
+        let _ = server.join()
+        answer
+    }
+    answer?
+}

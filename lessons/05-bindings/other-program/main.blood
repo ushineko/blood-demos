@@ -1,0 +1,65 @@
+/// Runs programs that are already compiled, sends them input, and handles what comes back. This needs no C
+/// interface, and a crash in the other program cannot damage this one.
+namespace other_program
+
+/// Runs `program`, writes `input` to it, and returns what it printed and how it ended.
+fn pipe(program: str, args: [str], input: str) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command(program)
+    for a in args { std.sys.arg(mut cmd, a) }
+    let child = std.sys.spawn_stdin(cmd)?
+    let sent = try child.write_all(input)
+    if sent is .Err(_) {
+        child.abort()
+        fail std.sys.IoError { kind: .BrokenPipe, path: program.clone() }
+    }
+    // `close` ends the input, waits for the program and collects the rest of its output.
+    child.close()?
+}
+
+/// `grep` uses its exit code to answer: 0 for a match, 1 for none, and 2 for a real error.
+fn contains(text: str, word: str) -> bool needs { std.sys.Process } fails { std.sys.IoError } {
+    match pipe("grep", ["-q", "-F", "-e", word.clone()], text)?.status {
+        .Code(0) => true,
+        .Code(1) => false,
+        _ => fail std.sys.IoError { kind: .Invalid, path: "grep" },
+    }
+}
+
+/// A program that takes too long is stopped, and the run fails with `TimedOut`.
+fn nap(seconds: str, limit: std.time.Duration) -> bool needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("sleep")
+    std.sys.arg(mut cmd, seconds)
+    std.sys.timeout(mut cmd, limit.ns.to_u64())
+    std.sys.Process.run_status(cmd)?.status == .Code(0)
+}
+
+pub fn main() needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let sorted = pipe("sort", ["-n"], "30\n4\n100\n")?
+    std.sys.Stdio.write_out("sorted: ${std.text.join(sorted.stdout.trim().split("\n"), ", ")}\n")?
+    std.sys.Stdio.write_out("has blood: ${contains("rust\nblood\n", "blood")?}\n")?
+    std.sys.Stdio.write_out("has cobol: ${contains("rust\nblood\n", "cobol")?}\n")?
+    let slow = match try nap("30", std.time.millis(50)) {
+        .Err(e) if e.kind == .TimedOut => "stopped",
+        _ => "not stopped",
+    }
+    std.sys.Stdio.write_out("sleep 30: $slow\n")?
+    let missing = if (try pipe("no-such-program", [], "")) is .Err(e) { "${e.kind.message()}" } else { "it ran" }
+    std.sys.Stdio.write_out("no-such-program: $missing\n")?
+}
+
+test "input goes in and sorted output comes out" {
+    provide { std.sys.Host } { assert pipe("sort", ["-n"], "10\n9\n")?.stdout == "9\n10\n" }
+}
+
+test "a word is searched as text, even when it looks like an option" {
+    provide { std.sys.Host } {
+        assert contains("a -v b", "-v")?
+        assert !contains("abc", "a.c")?
+    }
+}
+
+test "a program that takes too long is stopped" {
+    provide { std.sys.Host } {
+        assert match try nap("30", std.time.millis(50)) { .Err(e) => e.kind == .TimedOut, .Ok(_) => false }
+    }
+}

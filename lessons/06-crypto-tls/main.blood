@@ -1,0 +1,31 @@
+/// Runs the lesson on both backends. The code is the same; only the `provide` differs.
+namespace crypto_tls
+
+fn connection(backend: str)
+    needs { std.sys.Clock, std.sys.Net, std.sys.Random, std.sys.Stdio, std.tasks.Tasks, tls.Tls }
+    fails { Ended, std.sys.IoError }
+{
+    let now = std.sys.Clock.wall()
+    let id = issue("demo.test", now)?
+    let stranger = issue("demo.test", now)?
+    let day: i64 = 86_400_000_000_000
+    let good = exchange(id, id.authority, "demo.test", now)?
+    let say = "$backend\n  the right authority:  $good\n"
+    say.push("  another authority:    ${outcome(try exchange(id, stranger.authority, "demo.test", now))}\n")
+    say.push("  another host name:    ${outcome(try exchange(id, id.authority, "bank.test", now))}\n")
+    say.push("  a day later:          ${outcome(try exchange(id, id.authority, "demo.test", std.time.Timestamp { ns: now.ns + day }))}\n")
+    std.sys.Stdio.write_out(say)?
+}
+
+fn outcome(move r: Result<str, Ended>) -> str {
+    match r { .Ok(answer) => "connected: $answer", .Err(e) => "refused: ${e.why}" }
+}
+
+pub fn main() fails { crypto.Error, Ended, std.os.Errno, std.sys.IoError } {
+    provide { std.sys.Host, std.tasks.PoolTasks } {
+        provide { crypto.awslc.Sys, crypto.awslc.Live } { tour("crypto.awslc")? }
+        provide { crypto.Unaudited } { tour("crypto.Unaudited")? }
+        provide { tls.awslc.Sys, tls.awslc.Live } { connection("tls.awslc")? }
+        provide { tls.Unaudited } { connection("tls.Unaudited")? }
+    }
+}

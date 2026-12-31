@@ -1,0 +1,28 @@
+/// Real sockets, real certificates and both backends.
+namespace crypto_tls
+
+fn why(move r: Result<str, Ended>) -> str {
+    match r { .Ok(_) => "connected", .Err(e) => e.why }
+}
+
+fn all_connections()
+    needs { std.sys.Clock, std.sys.Net, std.sys.Random, std.tasks.Tasks, std.test.Asserts, tls.Tls }
+    fails { Ended }
+{
+    let now = std.sys.Clock.wall()
+    let id = issue("demo.test", now)?
+    let stranger = issue("demo.test", now)?
+    assert exchange(id, id.authority, "demo.test", now)? == "hello, ana"
+    assert why(try exchange(id, stranger.authority, "demo.test", now)).contains("Cert")
+    assert why(try exchange(id, id.authority, "bank.test", now)).contains("NameMismatch")
+    let later = std.time.Timestamp { ns: now.ns + 86_400_000_000_000 }
+    assert why(try exchange(id, id.authority, "demo.test", later)).contains("Expired")
+}
+
+test "tls.awslc connects, and refuses a wrong authority, name and time" {
+    provide { std.sys.Host, std.tasks.PoolTasks, tls.awslc.Sys, tls.awslc.Live } { all_connections()? }
+}
+
+test "tls.Unaudited connects, and refuses a wrong authority, name and time" {
+    provide { std.sys.Host, std.tasks.PoolTasks, tls.Unaudited } { all_connections()? }
+}

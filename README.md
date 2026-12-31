@@ -9,8 +9,8 @@ This is an experiment. The plan is in
 
 ## Status
 
-Phases 1 and 2 of 5 are written. Lessons on C and WebAssembly bindings, crypto and TLS, and a GUI in the ushineko
-style come next.
+Phases 1 to 3 of 6 are written. Lessons on the standard library, REST services, a web frontend, and a GUI in the
+ushineko style come next.
 
 | Directory | Content |
 |---|---|
@@ -18,6 +18,8 @@ style come next.
 | [`lessons/02-effects`](lessons/02-effects/README.md) | Naming the services a function uses, and replacing them in tests |
 | [`lessons/03-concurrency`](lessons/03-concurrency/README.md) | `all`, `race`, timeouts, and tests in virtual time |
 | [`lessons/04-testing`](lessons/04-testing/README.md) | Property tests that shrink their input, and a model checker |
+| [`lessons/05-bindings`](lessons/05-bindings/README.md) | C libraries, C and JavaScript calling Blood, running other programs |
+| [`lessons/06-crypto-tls`](lessons/06-crypto-tls/README.md) | Hashing, signing, encryption and TLS on two backends, all unaudited |
 | [`lessons/07-tooling`](lessons/07-tooling/README.md) | `check`, `lint`, `map`, `show`, `bench`, `profile`, `lsp` |
 | [`spikes/live-window`](spikes/live-window/README.md) | A native window that stores its clicks in SQLite |
 
@@ -32,44 +34,21 @@ style come next.
   or to terminate TLS in front of Blood with software such as Caddy or nginx.
 - **Native packages are trusted code.** `ui` and the AWS-LC bindings run C with the user's privileges.
 
-## Install
+## Set up
 
-Tested on Linux x86-64 only (CachyOS). Nothing here needs root, except distribution packages that are missing.
+[docs/runbook-linux.md](docs/runbook-linux.md) covers a Linux machine from nothing: system packages, Blood, `wgpu-native`,
+common failures, upgrading and removal. Its commands are tested in clean Ubuntu and Debian containers.
 
-1. **Tools**: Clang 19 or newer and `shellcheck`. The window test also needs `Xvfb`, `weston`, `xdotool`,
-   `sqlite3` and ImageMagick. The `ui` package needs a Vulkan driver and the development files for Wayland,
-   XCB, xkbcommon, FreeType, HarfBuzz and Fontconfig.
+With the tools installed:
 
-2. **Blood 0.0.29**, into `~/.blood`. Read the installer before running it:
+```sh
+scripts/setup.sh
+scripts/check.sh
+source scripts/env.sh
+```
 
-   ```sh
-   curl -fsSLO https://raw.githubusercontent.com/anomalyco/blood/v0.0.29/tools/install/install.sh
-   less install.sh
-   sh install.sh --version 0.0.29
-   ```
-
-3. **wgpu-native v29.0.1.1**, into `~/.local/wgpu-native`:
-
-   ```sh
-   curl -fsSLO https://github.com/gfx-rs/wgpu-native/releases/download/v29.0.1.1/wgpu-linux-x86_64-release.zip
-   echo '95a4d90c071005a98d03eab348beaa6b07e16eb00d1dcdb9f8348f75eb97ec5a  wgpu-linux-x86_64-release.zip' | sha256sum -c -
-   unzip wgpu-linux-x86_64-release.zip -d ~/.local/wgpu-native
-   ```
-
-4. **This repository**:
-
-   ```sh
-   scripts/setup.sh
-   scripts/check.sh
-   ```
-
-`check.sh` also runs the commands in each lesson's README and compares their output. Both scripts take `--no-gui`, which skips step 3 and the window test.
-
-To use `blood` directly, run `source scripts/env.sh`. It changes the current shell only.
-
-## Uninstall
-
-`~/.blood`, `~/.cache/blood` and `~/.local/wgpu-native` hold everything installed by steps 2 to 4.
+`check.sh` also runs the commands in each lesson's README and compares their output. `setup.sh` and `check.sh` take
+`--no-gui`, which skips everything that needs `wgpu-native`. `env.sh` puts `blood` in the current shell only.
 
 ## License
 

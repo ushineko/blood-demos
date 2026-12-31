@@ -1,0 +1,14 @@
+/// None of this has been audited. See README.md before using any of it for real data.
+/// `allow_ffi` lets the two `awslc` packages run C code with this program's privileges.
+Package {
+    name: "crypto_tls"
+    entry: "crypto_tls.main"
+    caps: [.Clock, .Fs, .Net, .Random, .Scheduler, .Stdio]
+    deps: [
+        Dep { name: "crypto", source: .Blood }
+        Dep { name: "crypto.awslc", source: .Blood, allow_ffi: true, caps: [.Random] }
+        Dep { name: "tls", source: .Blood, caps: [.Fs] }
+        Dep { name: "tls.io", source: .Blood, caps: [.Fs, .Net] }
+        Dep { name: "tls.awslc", source: .Blood, allow_ffi: true, caps: [.Fs, .Random] }
+    ]
+}

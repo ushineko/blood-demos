@@ -3,4 +3,7 @@
 #   source scripts/env.sh
 # It changes this shell only and edits no startup file.
 export PATH="$HOME/.blood/bin:$PATH"
-export BLOOD_CC="${WGPU_NATIVE_PREFIX:-$HOME/.local/wgpu-native}/bin/wgpu-clang"
+# Without wgpu-native, Blood uses the plain clang. Only the programs with a window need the wrapper.
+wgpu_clang="${WGPU_NATIVE_PREFIX:-$HOME/.local/wgpu-native}/bin/wgpu-clang"
+if [ -x "$wgpu_clang" ]; then export BLOOD_CC="$wgpu_clang"; fi
+unset wgpu_clang

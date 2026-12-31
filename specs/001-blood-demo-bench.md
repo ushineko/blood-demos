@@ -44,11 +44,20 @@ commands to run, the expected output and any upstream limitation that affects it
 | `02-effects` | `needs` and `provide`, capabilities, replacing a service in a test |
 | `03-concurrency` | Scopes, `race`, timeouts, deterministic scheduling in tests |
 | `04-testing` | Unit tests, property tests with shrinking and replay, model checking with `verify` |
-| `05-bindings` | Blood calling C, C calling Blood, WebAssembly called from Node |
+| `05-bindings` | Systems programming with foreign compiled code: Blood calling a C library and an installed system library, C calling Blood, WebAssembly called from Node, and running another compiled program |
 | `06-crypto-tls` | See [Crypto and TLS](#crypto-and-tls) |
 | `07-tooling` | `check`, `lint`, `test`, `bench`, `profile`, `map`, `show`, `pkg`, `lsp` |
-| `08-gui` | See [GUI](#gui) |
-| `09-capstone` | A small tracker: JSON over HTTP, SQLite storage, a GUI client and a `tui` client |
+| `08-standard-library` | Strings, lists, maps, sets, sorting, JSON, time, files |
+| `09-rest-services` | Two small REST services, where one calls the other: routing, JSON, errors, timeouts, health |
+| `10-web-ui` | A browser frontend for the services of lesson 09 |
+| `11-gui` | See [GUI](#gui) |
+| `12-capstone` | A small tracker: JSON over HTTP, SQLite storage, a GUI client and a `tui` client |
+
+A runbook, `docs/runbook-linux.md`, covers setting up a Linux machine from nothing to a passing `scripts/check.sh`,
+with verification, common failures, upgrading and removal.
+
+The operator added lessons 08 to 10, the wider scope of lesson 05 and the runbook on 2026-12-31, after phase 2. The GUI
+and capstone lessons moved from 08 and 09 to 11 and 12.
 
 ### Crypto and TLS
 
@@ -101,6 +110,7 @@ flowchart TD
 - `scripts/env.sh` sets `PATH` and `BLOOD_CC` for the current shell. No shell startup file is edited.
 - `scripts/check.sh` runs every lesson's checks and exits non-zero if any fail. `--no-gui` skips the GUI part.
 - `scripts/test-readme.sh` runs the commands in a README and compares the output with the text.
+- `scripts/test-runbook.sh` follows the Linux runbook in a clean container.
 - `scripts/refused.sh` checks that the compiler refuses the programs in a lesson's `refused/` directory.
 - The compiler version is pinned to 0.0.29 in `workspace.blood`, and packages are pinned in `package.lock`.
 
@@ -111,9 +121,10 @@ Work stops for review after each phase.
 1. Scripts, root README, and a spike for the two unproven points: a live window, and one program that uses
    `ui` together with other packages.
 2. Lessons 01 to 04 and 07.
-3. Lessons 05 and 06.
-4. `desygn` and the gallery.
-5. Capstone.
+3. Lessons 05 and 06, and the Linux runbook.
+4. Lessons 08, 09 and 10.
+5. `desygn` and the gallery.
+6. Capstone.
 
 ## Acceptance Criteria
 
@@ -140,16 +151,18 @@ Work stops for review after each phase.
 
 ### Bindings, crypto and TLS
 
-- [ ] AC9: A Blood program calls a compiled C library and receives a callback from it.
-- [ ] AC10: A C program links a Blood static library, calls it, and reads a trap code from a failed call.
-- [ ] AC11: Node loads a Blood WebAssembly module and checks a returned value.
-- [ ] AC12: HMAC, Argon2, Ed25519 and AES-GCM match published test vectors on both backends, with no mock.
+- [x] AC9: A Blood program calls a compiled C library and receives a callback from it.
+- [x] AC10: A C program links a Blood static library, calls it, and reads a trap code from a failed call.
+- [x] AC11: Node loads a Blood WebAssembly module and checks a returned value.
+- [x] AC24: A Blood program calls a function in a library that the Linux distribution installed.
+- [x] AC25: A Blood program runs another compiled program, sends it input, and handles its output and its exit code.
+- [x] AC12: HMAC, Argon2, Ed25519 and AES-GCM match published test vectors on both backends, with no mock.
       Where a backend does not support an operation, the lesson records it.
-- [ ] AC13: A TLS 1.3 client and server exchange data over a loopback socket, and the client rejects a
+- [x] AC13: A TLS 1.3 client and server exchange data over a loopback socket, and the client rejects a
       certificate it does not trust.
-- [ ] AC14: The lesson README and the root README state the audit status of each backend and the options for
+- [x] AC14: The lesson README and the root README state the audit status of each backend and the options for
       production use. No crypto or TLS demo refuses to run or asks for confirmation.
-- [ ] AC15: No private key, password or token is committed.
+- [x] AC15: No private key, password or token is committed.
 
 ### GUI
 
@@ -165,6 +178,20 @@ Work stops for review after each phase.
 - [ ] AC21: The gallery and the fynedesygn gallery are compared side by side in Breeze Dark, and the
       differences are listed in the lesson README.
 
+### Standard library, services and web
+
+- [ ] AC26: Lesson 08 has a runnable example and a test for each of: strings, lists, maps, sets, sorting, JSON, time and
+      files.
+- [ ] AC27: Two REST services run as separate processes on loopback. `curl` creates and reads a record, and one service
+      gets data from the other over HTTP.
+- [ ] AC28: When the second service is stopped or slow, the first one answers with a defined error within its timeout.
+- [ ] AC29: A real browser loads the web frontend, creates a record through the REST service and shows it.
+
+### Runbook
+
+- [x] AC30: `docs/runbook-linux.md` takes a Linux machine from nothing to a passing `scripts/check.sh`. Each command was
+      run, and distributions that were not tested are marked.
+
 ### Capstone
 
 - [ ] AC22: The server stores a record through HTTP in a real SQLite file. The record is still there after a
@@ -177,9 +204,9 @@ Approved with the spec on 2026-12-31.
 
 | Level | Used for | Contract |
 |---|---|---|
-| Unit, in memory | Lessons 01 to 04, palette and layout logic | What the function or widget does for its caller |
+| Unit, in memory | Lessons 01 to 04 and 08, palette and layout logic | What the function or widget does for its caller |
 | Headless UI | Banner stability, one scroller, navigation state | The two binding rules |
-| Integration, real systems | C, Node, AWS-LC, loopback TLS, SQLite file, HTTP | The boundary works, with no mock |
+| Integration, real systems | C, a system library, Node, AWS-LC, loopback TLS, SQLite file, HTTP between processes, a browser | The boundary works, with no mock |
 | Pixel | Scheme colours only | The palette reaches the screen |
 
 In-memory services appear only where they are the subject of the lesson, as in `02-effects`. Whole-image
@@ -206,7 +233,8 @@ Environment: the development machine, from a fresh clone in an empty directory. 
 
 | Step | Expected result | Covers |
 |---|---|---|
-| Clone, then run `scripts/setup.sh` and `scripts/check.sh` | Exit 0, one line for each lesson | AC1, AC3 to AC17, AC19, AC20, AC22 |
+| Clone, then run `scripts/setup.sh` and `scripts/check.sh` | Exit 0, one line for each lesson | AC1, AC3 to AC17, AC19, AC20, AC22, AC24 to AC29 |
+| Follow `docs/runbook-linux.md` | `scripts/check.sh` exits 0 | AC30 |
 | Break one lesson and run `scripts/check.sh` | Non-zero exit that names the lesson | AC2 |
 | Open the gallery, use the navigation and switch schemes | Section and colours change | AC18 |
 | Compare both galleries in Breeze Dark | Differences recorded | AC21 |

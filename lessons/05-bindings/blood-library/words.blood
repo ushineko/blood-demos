@@ -1,0 +1,51 @@
+/// A library with a C interface. `host.c` links it as native code, and `host.mjs` loads it as WebAssembly.
+namespace words
+
+fn split(text: [u8]) -> Vec<(u64, u64)> {
+    let found: Vec<(u64, u64)> = []
+    let start: u64 = 0
+    for i in 0..=text.len() {
+        if i == text.len() || text[i] == ' ' {
+            if i > start { found.push((start, i)) }
+            start = i + 1
+        }
+    }
+    found
+}
+
+/// A slice arrives from the caller as a pointer and a length.
+@export("words_count")
+pub fn count(text: [u8]) -> u64 { split(text).len() }
+
+/// Divides by zero when there are no words. That is a trap, and the caller gets 0 and a trap code.
+@export("words_average_length")
+pub fn average_length(text: [u8]) -> u64 {
+    let letters: u64 = 0
+    let found = split(text)
+    for (start, end) in found { letters += end - start }
+    letters / found.len()
+}
+
+/// Writes the longest word into the caller's buffer, as much as fits, and returns its whole length.
+/// Memory that Blood allocates here is gone after the call, so the caller has to bring the buffer.
+@export("words_longest")
+pub fn longest(text: [u8], mut out: [u8]) -> u64 {
+    let (from, to): (u64, u64) = (0, 0)
+    for (start, end) in split(text) {
+        if end - start > to - from { from = start; to = end }
+    }
+    let _ = std.slice.copy_bytes(mut out, text[from..to])
+    to - from
+}
+
+test "words are separated by any number of spaces" {
+    assert count("  one two   three ") == 3
+    assert count("") == 0
+    assert average_length("a bbb") == 2
+}
+
+test "the longest word is cut to the buffer, and its whole length is returned" {
+    let out: [u8; 3] = [0; 3]
+    assert longest("a bird flew", mut out) == 4
+    assert out == b"bir"
+}

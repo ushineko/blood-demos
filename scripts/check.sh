@@ -2,7 +2,7 @@
 # Check everything in this repository, and name whatever fails.
 #
 # usage: scripts/check.sh [--no-gui]
-#   --no-gui  skip the native window build and its live test
+#   --no-gui  skip everything that needs wgpu-native: the packages in spikes/ and the window test
 set -euo pipefail
 
 root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -47,6 +47,11 @@ check_package() {
     run "$dir: lint" lint "$dir"
     run "$dir: test" blood test "$dir" --skip-tag vm --skip-tag broken
     if [[ -d "$dir/refused" ]]; then run "$dir: refused programs" scripts/refused.sh "$dir"; fi
+}
+
+# A lesson can hold several packages. Its README and its check.sh cover all of them.
+check_lesson() {
+    local dir="$1"
     if [[ -x "$dir/check.sh" ]]; then run "$dir: check.sh" "$dir/check.sh"; fi
     run "$dir: has a README" test -f "$dir/README.md"
     if grep -qs '^```console$' "$dir/README.md"; then run "$dir: README" scripts/test-readme.sh "$dir/README.md"; fi
@@ -64,9 +69,19 @@ check_window() {
 shopt -s nullglob
 jobs=()
 run "scripts: shellcheck" shellcheck -x scripts/*.sh lessons/*/*.sh >"$logs/00"
-for manifest in lessons/*/package.blood spikes/*/package.blood; do
+packages=(lessons/*/package.blood lessons/*/*/package.blood)
+lessons=(lessons/*)
+if ((gui)); then
+    packages+=(spikes/*/package.blood)
+    lessons+=(spikes/*)
+fi
+for manifest in "${packages[@]}"; do
     dir="${manifest%/package.blood}"
     check_package "$dir" >"$logs/10-${dir//\//-}" &
+    jobs+=("$!=$dir")
+done
+for dir in "${lessons[@]}"; do
+    check_lesson "$dir" >"$logs/10-${dir//\//-}-lesson" &
     jobs+=("$!=$dir")
 done
 if ((gui)); then

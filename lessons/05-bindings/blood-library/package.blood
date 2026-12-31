@@ -1,0 +1,6 @@
+/// `symbols` lists the names that other languages can call.
+Package {
+    name: "words"
+    caps: []
+    ffi: Ffi { symbols: ["words_*"] }
+}

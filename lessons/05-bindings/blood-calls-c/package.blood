@@ -1,0 +1,10 @@
+/// `symbols` lists the C functions this package may call. `c_sources` compiles the C file into the program.
+Package {
+    name: "blood_calls_c"
+    entry: "blood_calls_c.main"
+    caps: [.Stdio]
+    ffi: Ffi {
+        symbols: ["readings_*"]
+        common: Link { c_sources: ["readings.c"] }
+    }
+}

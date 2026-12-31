@@ -1,0 +1,70 @@
+/// Calls the C library in `readings.c`, which fills a struct, reports an error and calls back.
+namespace blood_calls_c
+
+/// The same layout as `readings_summary` in C. `@repr(C)` keeps the fields in this order.
+@repr(C) @derive(Copy)
+struct Summary { low: i32, high: i32, mean: f64 }
+
+/// The callback's context. C hands the pointer back without looking inside.
+@repr(C) @derive(Copy)
+struct Alarms { count: u64, last_index: u64 }
+
+/// The C functions. A slice `[i32]` becomes a pointer and a length, and `mut` becomes a pointer that C
+/// may write through. With `fails { Errno }`, a negative result turns into a failure that holds `errno`.
+extern service Readings {
+    fn summarize(values: [i32], mut out: Summary) -> i32 fails { std.os.Errno } = "readings_summarize"
+    fn above(values: [i32], limit: i32, visit: fn(u64, i32, mut Alarms), mut alarms: Alarms) = "readings_above"
+}
+
+/// C calls this function, so it cannot capture anything. Its state travels in `alarms`.
+fn note_alarm(index: u64, _value: i32, mut alarms: Alarms) {
+    alarms.count += 1
+    alarms.last_index = index
+}
+
+/// The rest of the program uses these two functions, and never sees a pointer or an error code.
+fn summary(values: [i32]) -> Summary needs { Readings } fails { std.os.Errno } {
+    let out = Summary { low: 0, high: 0, mean: 0.0 }
+    let _ = Readings.summarize(values, mut out)?
+    out
+}
+
+fn alarms(values: [i32], limit: i32) -> Alarms needs { Readings } {
+    let found = Alarms { count: 0, last_index: 0 }
+    Readings.above(values, limit, note_alarm, mut found)
+    found
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, std.os.Errno } {
+    provide { Readings } {
+        let values: Vec<i32> = [21, 19, 35, 22, 41]
+        let s = summary(values)?
+        std.sys.Stdio.write_out("low ${s.low}, high ${s.high}, mean ${s.mean}\n")?
+        let a = alarms(values, 30)
+        std.sys.Stdio.write_out("${a.count} readings above 30, the last at index ${a.last_index}\n")?
+        let none: Vec<i32> = []
+        let empty = if (try summary(none)) is .Err(e) { "C refused it, errno ${e.code}" } else { "accepted" }
+        std.sys.Stdio.write_out("empty list: $empty\n")?
+    }
+}
+
+test "C fills the struct" {
+    provide { Readings } {
+        let s = summary([4, -2, 1])?
+        assert s.low == -2 && s.high == 4 && s.mean == 1.0
+    }
+}
+
+test "C calls back once for each reading above the limit" {
+    provide { Readings } {
+        let a = alarms([5, 1, 9], 4)
+        assert a.count == 2 && a.last_index == 2
+    }
+}
+
+test "an error code from C becomes a failure" {
+    provide { Readings } {
+        let none: Vec<i32> = []
+        assert (try summary(none)) is .Err(_)
+    }
+}

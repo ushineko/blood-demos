@@ -1,0 +1,66 @@
+/// Uses zlib, a compiled library that is already on the machine, through its public C functions.
+namespace system_library
+
+/// Copied by hand from `zlib.h`, so a mistake here is a mistake the compiler cannot see. `@ptr` passes only
+/// the pointer, because zlib takes its lengths as separate arguments. `uLong` has 64 bits on 64-bit Linux.
+extern service Zlib {
+    fn version() -> std.ffi.CStr = "zlibVersion"
+    fn bound(len: u64) -> u64 = "compressBound"
+    fn compress(@ptr mut out: [u8], mut out_len: u64, @ptr data: [u8], len: u64, level: i32) -> i32 = "compress2"
+    fn expand(@ptr mut out: [u8], mut out_len: u64, @ptr data: [u8], len: u64) -> i32 = "uncompress"
+    fn crc32(start: u64, @ptr data: [u8], len: u32) -> u64 = "crc32"
+}
+
+@derive(Copy, Eq, Show)
+struct ZlibError { code: i32 }
+
+fn compress(data: [u8]) -> Vec<u8> needs { Zlib } fails { ZlibError } {
+    let len = Zlib.bound(data.len())
+    let out: Vec<u8> = Vec.filled(len, 0u8)
+    let code = Zlib.compress(mut out, mut len, data, data.len(), 9)
+    if code != 0 { fail ZlibError { code } }
+    out.truncate(len)
+    out
+}
+
+/// `max` is the most that the caller accepts. zlib refuses to write past it.
+fn expand(data: [u8], max: u64) -> Vec<u8> needs { Zlib } fails { ZlibError } {
+    let len = max
+    let out: Vec<u8> = Vec.filled(max, 0u8)
+    let code = Zlib.expand(mut out, mut len, data, data.len())
+    if code != 0 { fail ZlibError { code } }
+    out.truncate(len)
+    out
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError, ZlibError } {
+    provide { Zlib } {
+        let text = "the same words, ".repeat(100)
+        let small = compress(text)?
+        let back = expand(small, text.len())?
+        std.sys.Stdio.write_out("${text.len()} bytes became ${small.len()}, and came back ${if back == std.bytes.of_str(text) { "equal" } else { "different" }}\n")?
+        std.sys.Stdio.write_out("crc32 of 123456789: ${Zlib.crc32(0, "123456789", 9)}\n")?
+    }
+}
+
+test "text survives a round trip through zlib" {
+    provide { Zlib } {
+        let text = "abc".repeat(50)
+        let small = compress(text)?
+        assert small.len() < text.len()
+        assert expand(small, 150)? == std.bytes.of_str(text)
+    }
+}
+
+/// 0xcbf43926, or 3421780262, is the published check value of CRC-32 for the text 123456789.
+test "crc32 gives the published check value" {
+    provide { Zlib } { assert Zlib.crc32(0, "123456789", 9) == 0xcbf43926 }
+}
+
+test "damaged data and a buffer that is too small are failures" {
+    provide { Zlib } {
+        assert (try expand("not zlib data", 100)) == .Err(ZlibError { code: -3 })
+        let small = compress("abc".repeat(50))?
+        assert (try expand(small, 10)) == .Err(ZlibError { code: -5 })
+    }
+}
