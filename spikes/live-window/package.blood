@@ -1,0 +1,11 @@
+/// Phase 1 spike: one program that opens a native window and stores its clicks in SQLite.
+Package {
+    name: "live_window"
+    entry: "live_window.main"
+    caps: [.Clock, .Env, .Fs, .Random, .Stdio]
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+        Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Random, .Stdio] }
+    ]
+}

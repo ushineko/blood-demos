@@ -1,0 +1,12 @@
+# Build output
+/build/
+.blood/
+*.o
+*.a
+*.so
+*.wasm
+
+# Data the demos write
+*.db
+*.db-wal
+*.db-shm

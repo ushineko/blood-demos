@@ -1,0 +1,80 @@
+#!/usr/bin/env bash
+# Check the tools the demos need, write the Clang wrapper for wgpu-native, and fetch the
+# packages pinned in package.lock. A missing tool is reported and never installed.
+#
+# usage: scripts/setup.sh [--no-gui]
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+prefix="${WGPU_NATIVE_PREFIX:-$HOME/.local/wgpu-native}"
+wgpu_tag="v29.0.1.1"
+gui=1
+missing=0
+
+case "${1:-}" in
+    "") ;;
+    --no-gui) gui=0 ;;
+    *) printf 'usage: scripts/setup.sh [--no-gui]\n' >&2; exit 2 ;;
+esac
+
+ok() { printf 'ok       %s\n' "$*"; }
+need() { printf 'missing  %s\n' "$*" >&2; missing=1; }
+
+have() {
+    if command -v "$1" >/dev/null; then ok "$1"; else need "$1: $2"; fi
+}
+
+export PATH="$HOME/.blood/bin:$PATH"
+pinned="$(sed -n 's/^ *toolchain: "\(.*\)".*/\1/p' "$root/workspace.blood")"
+if ! command -v blood >/dev/null; then
+    need "blood $pinned: see README.md, Install"
+else
+    # `|| true`: with the pinned version absent, blood itself refuses to start here.
+    found="$(cd "$root" && blood --version 2>/dev/null | awk '{print $2}' || true)"
+    if [[ "$found" == "$pinned" ]]; then
+        ok "blood $pinned"
+    else
+        need "blood $pinned (found ${found:-none}): run 'blood toolchain install $pinned'"
+    fi
+fi
+
+if command -v clang >/dev/null; then
+    major="$(clang -dumpversion | cut -d. -f1)"
+    if ((major >= 19)); then ok "clang $major"; else need "clang 19 or newer (found $major)"; fi
+else
+    need "clang 19 or newer"
+fi
+have shellcheck "checks the scripts"
+
+if ((gui)); then
+    if [[ "$(cat "$prefix/wgpu-native-meta/wgpu-native-git-tag" 2>/dev/null || true)" == "$wgpu_tag" ]]; then
+        ok "wgpu-native $wgpu_tag"
+    else
+        need "wgpu-native $wgpu_tag in $prefix: see README.md, Install"
+    fi
+    for tool in Xvfb weston xdotool sqlite3 magick; do
+        have "$tool" "used by scripts/test-live-window.sh"
+    done
+fi
+
+if ((missing)); then
+    printf '\nInstall what is missing, then run this script again.\n' >&2
+    exit 1
+fi
+
+if ((gui)); then
+    # Blood trusts headers beside the compiler it is given, so the wrapper has to live in
+    # $prefix/bin for a downloaded `ui` package to find $prefix/include.
+    mkdir -p "$prefix/bin"
+    cat >"$prefix/bin/wgpu-clang" <<WRAPPER
+#!/bin/sh
+prefix="$prefix"
+exec clang -DUI_LINUX_HAS_WGPU=1 -I"\$prefix/include" -L"\$prefix/lib" -Wl,-rpath,"\$prefix/lib" "\$@"
+WRAPPER
+    chmod +x "$prefix/bin/wgpu-clang"
+    ok "wrote $prefix/bin/wgpu-clang"
+fi
+
+cd "$root"
+blood pkg fetch
+printf '\nReady. Run scripts/check.sh.\n'

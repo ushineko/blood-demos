@@ -1,0 +1,85 @@
+/// Opens a native window, and writes each click to a SQLite file.
+///
+/// It answers the two questions that spec 001 left open: whether a live window takes input, and
+/// whether one program can use `ui` together with other packages. Lesson 08 replaces its styling.
+namespace live_window
+
+@derive(Copy, Eq) enum Msg { Record, Scheme }
+
+@derive(Copy)
+struct State { clicks: u64 = 0, light: bool = false, failed: bool = false }
+
+@derive(Copy, sql.Row)
+struct Count { n: i64 }
+
+const SCHEMA: str = "CREATE TABLE IF NOT EXISTS clicks(id INTEGER PRIMARY KEY)"
+
+fn stored() -> u64 needs { sql.Db } fails { sql.Error } {
+    sql.query_one<Count>("SELECT count(*) AS n FROM clicks", [])?.n.to_u64()
+}
+
+fn record() -> u64 needs { sql.Db } fails { sql.Error } {
+    let _ = sql.exec("INSERT INTO clicks DEFAULT VALUES", [])?
+    stored()?
+}
+
+fn draw(s: State, mut v: ui.View<Msg>) {
+    let bg = if s.light { ui.Color.srgb(239, 240, 241, 1.0) } else { ui.Color.srgb(32, 35, 38, 1.0) }
+    let fg = if s.light { ui.Color.srgb(35, 38, 41, 1.0) } else { ui.Color.srgb(252, 252, 252, 1.0) }
+    let fill = if s.light { ui.Color.srgb(252, 252, 252, 1.0) } else { ui.Color.srgb(41, 44, 48, 1.0) }
+    let font = ui.Font.sized(12.0, ui.FACE_REGULAR)
+    let root = v.style(ui.Style { bg: .Some(bg), pad: ui.Insets.all(20.0) })
+    let text = v.style(ui.Style { color: .Some(fg), font })
+    let button = v.style(ui.Style { bg: .Some(fill), color: .Some(fg), font, radius: 2.0, pad: ui.Insets.xy(8.0, 8.0) })
+    v.col("root", ui.Box { h: .Fill, gap: 12.0, style: root }) { mut v =>
+        v.text("count", if s.failed { "The database write failed" } else { "Clicks stored: ${s.clicks}" }, text)
+        v.button_box("record", "Record a click", .Fill, .Fixed { pt: 60.0 }, button, .Record)
+        v.button_box("scheme", "Switch scheme", .Fill, .Fixed { pt: 60.0 }, button, .Scheme)
+    }
+}
+
+fn on(mut s: State, msg: Msg) needs { sql.Db } {
+    match msg {
+        .Record => {
+            match try record() {
+                .Ok(n) => { s.clicks = n; s.failed = false }
+                .Err(_) => s.failed = true
+            }
+        }
+        .Scheme => s.light = !s.light
+    }
+}
+
+pub fn main() -> u8 fails { sql.Error } {
+    provide { std.sys.Host, ui.WindowHost } {
+        let args = std.os.args()
+        let path = if args.len() > 0 && !args[0].starts_with("--") { args[0].clone() } else { "clicks.db" }
+        provide { sql.sqlite.Open(path, sql.sqlite.OpenOptions {}) } {
+            sql.exec_script(SCHEMA)?
+            let state = State { clicks: stored()? }
+            ui.run("Blood live window", 360.0, 220.0, state, draw) { mut s, move msg, move cmds =>
+                on(mut s, msg)
+                move cmds
+            }
+        }
+    }
+}
+
+test "a click is stored and counted" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, sql.sqlite.Memory } {
+        sql.exec_script(SCHEMA)?
+        let s = State {}
+        on(mut s, .Record)
+        on(mut s, .Record)
+        assert s.clicks == 2 && !s.failed
+        assert stored()? == 2
+    }
+}
+
+test "a failed write is reported and keeps the last count" {
+    provide { std.sys.Clock.Live, std.sys.Random.Live, sql.sqlite.Memory } {
+        let s = State { clicks: 5 }
+        on(mut s, .Record)
+        assert s.failed && s.clicks == 5
+    }
+}
