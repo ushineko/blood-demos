@@ -28,8 +28,8 @@ Tested on 2026-12-31 with Blood 0.0.29 on CachyOS x86-64 with Clang 23.1.7. The 
 | `ui` fetched as a package can use `wgpu-native` from the home directory | 0.0.28 refused it. 0.0.29 accepts it when the Clang wrapper is in the same prefix, at `bin/wgpu-clang` |
 | One program can use `ui` with other official packages | `spikes/live-window` uses `ui`, `sql` and `sql.sqlite` |
 | A live window takes pointer input on Wayland | `scripts/test-live-window.sh`: clicks sent through Weston are stored in SQLite and switch the scheme |
-| The live window works on the KDE desktop | Run by the operator on 2026-12-31 |
-| Keyboard input and hover | **Not tested** |
+| The live window works on the KDE desktop | The spike and the gallery, run by the operator on 2026-12-31 |
+| Keyboard input and hover work in a live window | `lessons/11-gui/check.sh`: hover colour, Ctrl+R and clicks sent through Weston |
 
 ## Requirements
 
@@ -166,16 +166,16 @@ Work stops for review after each phase.
 
 ### GUI
 
-- [ ] AC16: The nine palettes equal the values in fynedesygn `adf31c2`. A script compares them with the Go
+- [x] AC16: The nine palettes equal the values in fynedesygn `adf31c2`. A script compares them with the Go
       source.
-- [ ] AC17: The gallery renders offscreen in all nine schemes, and a pixel check finds the exact window,
+- [x] AC17: The gallery renders offscreen in all nine schemes, and a pixel check finds the exact window,
       button and selection colours in each image.
-- [ ] AC18: In a live window on KDE Wayland, clicking a navigation row changes the section, and the scheme
+- [x] AC18: In a live window on KDE Wayland, clicking a navigation row changes the section, and the scheme
       switcher changes the colours without a restart.
-- [ ] AC19: Showing and hiding a banner or the busy popup leaves the position of every other widget unchanged.
+- [x] AC19: Showing and hiding a banner or the busy popup leaves the position of every other widget unchanged.
       A test compares the rectangles.
-- [ ] AC20: Each gallery section contains exactly one scroller. A test counts them.
-- [ ] AC21: The gallery and the fynedesygn gallery are compared side by side in Breeze Dark, and the
+- [x] AC20: Each gallery section contains exactly one scroller. A test counts them.
+- [x] AC21: The gallery and the fynedesygn gallery are compared side by side in Breeze Dark, and the
       differences are listed in the lesson README.
 
 ### Standard library, services and web

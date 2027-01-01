@@ -1,0 +1,168 @@
+/// The shared widgets. A section is built from these, so every section says the same thing in the same way.
+/// Each one takes the view, a key that is unique among its siblings, and the palette.
+namespace desygn
+
+/// The width of the label in a fact row, so the values of a card line up.
+pub const LABEL_WIDTH: f32 = 190.0
+priv const MARKER_WIDTH: f32 = 26.0
+/// The space around the text of a label or a button.
+priv const INNER: f32 = 8.0
+pub const BUTTON_HEIGHT: f32 = 36.0
+priv const BUTTON_RADIUS: f32 = 5.0
+
+@derive(Copy, Eq)
+pub enum Look { Normal, Primary, Danger }
+
+fn text_style(color: ui.Color, face: u8, size: f32) -> ui.Style {
+    ui.Style { color: .Some(color), font: ui.Font.sized(size, face), pad: ui.Insets.all(INNER) }
+}
+
+/// A thin line across the space it gets.
+pub fn separator<Msg>(mut v: ui.View<Msg>, key: str, p: Palette) {
+    let line = v.style(ui.Style { bg: .Some(p.separator) })
+    v.rect(key, ui.Box { h: .Fixed { pt: 1.0 }, style: line })
+}
+
+/// A paragraph that wraps at the width it gets.
+fn paragraph<Msg>(mut v: ui.View<Msg>, key: str, text: str, color: ui.Color, face: u8, size: f32) {
+    let st = v.style(text_style(color, face, size))
+    v.text_box(key, text, .Fill, .Hug, st)
+}
+
+pub fn body<Msg>(mut v: ui.View<Msg>, key: str, p: Palette, text: str) {
+    paragraph(mut v, key, text, p.window_fg, ui.FACE_REGULAR, TEXT)
+}
+
+pub fn bold<Msg>(mut v: ui.View<Msg>, key: str, p: Palette, text: str) {
+    paragraph(mut v, key, text, p.window_fg, ui.FACE_BOLD, TEXT)
+}
+
+/// Text that explains something else.
+pub fn dim<Msg>(mut v: ui.View<Msg>, key: str, p: Palette, text: str) {
+    paragraph(mut v, key, text, p.inactive_fg, ui.FACE_REGULAR, TEXT)
+}
+
+/// Text in one of the four sizes.
+pub fn sized<Msg>(mut v: ui.View<Msg>, key: str, p: Palette, role: TextRole, text: str) {
+    paragraph(mut v, key, text, p.window_fg, ui.FACE_REGULAR, text_size(role))
+}
+
+/// A short text in the colour of its status. It is as wide as its text.
+pub fn status_text<Msg>(mut v: ui.View<Msg>, key: str, p: Palette, status: Status, text: str) {
+    let st = v.style(text_style(status_ink(p, status), ui.FACE_REGULAR, TEXT))
+    v.text(key, text, st)
+}
+
+/// The start of every section: a title, one sentence about the section, and a line.
+pub fn heading<Msg>(mut v: ui.View<Msg>, key: str, p: Palette, title: str, blurb: str) {
+    v.col(key, ui.Box { gap: p.padding }) { mut v =>
+        bold(mut v, "title", p, title)
+        dim(mut v, "blurb", p, blurb)
+        separator(mut v, "line", p)
+    }
+}
+
+/// A titled block.
+pub fn card<Msg>(mut v: ui.View<Msg>, key: str, p: Palette, title: str, content: (mut ui.View<Msg>) -> ()) {
+    v.col(key, ui.Box { gap: p.padding }) { mut v =>
+        bold(mut v, "title", p, title)
+        separator(mut v, "line", p)
+        content(mut v)
+    }
+}
+
+/// A button. When `enabled` is false it keeps its place and its size, and sends nothing.
+pub fn button<Msg>(
+    mut v: ui.View<Msg>, key: str, p: Palette, look: Look, label: str, enabled: bool, move msg: Msg,
+) {
+    let (bg, fg): (ui.Color, ui.Color) = match look {
+        .Normal => (p.button_bg, p.button_fg),
+        .Primary => (p.selection_bg, p.selection_fg),
+        .Danger => (p.negative, if p.dark { ui.Color.srgb(23, 23, 24, 1.0) } else { ui.Color.srgb(255, 255, 255, 1.0) }),
+    }
+    let base = ui.Style {
+        bg: .Some(bg), radius: BUTTON_RADIUS, text_align: .Some(.Center)
+        hover_bg: .Some(over(bg, p.hover, 0.2)), pressed_bg: .Some(over(bg, p.selection_bg, 0.33)),
+        ..text_style(fg, ui.FACE_BOLD, TEXT)
+    }
+    if enabled {
+        let st = v.style(base)
+        v.button_box(key, label, .Hug, .Fixed { pt: BUTTON_HEIGHT }, st, move msg)
+    } else {
+        // A text has no background of its own, so the box behind it draws the button.
+        let off = over(p.window_bg, bg, 0.53)
+        let shape = v.style(ui.Style { bg: .Some(off), radius: BUTTON_RADIUS })
+        let ink = v.style(ui.Style { color: .Some(p.inactive_fg), bg: .None, hover_bg: .None, pressed_bg: .None, ..base })
+        v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: BUTTON_HEIGHT }, align: .Center, style: shape }) { mut v =>
+            v.text("label", label, ink)
+        }
+    }
+}
+
+priv fn at(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x, y) }
+
+/// One operation: what it is called, what it will do, and the button that does it.
+pub fn action<Msg>(
+    mut v: ui.View<Msg>, key: str, p: Palette, look: Look, title: str, blurb: str, label: str, enabled: bool, move msg: Msg,
+) {
+    v.row(key, ui.Box { gap: p.padding, pad: ui.Insets { right: p.padding } }) { mut v =>
+        v.col("about", ui.Box { gap: p.padding }) { mut v =>
+            bold(mut v, "title", p, title)
+            dim(mut v, "blurb", p, blurb)
+        }
+        button(mut v, "do", p, look, label, enabled, move msg)
+    }
+}
+
+/// The sign for a status, so the colour is not the only difference between them.
+pub fn marker<Msg>(mut v: ui.View<Msg>, key: str, p: Palette, status: Status) {
+    let ink = status_ink(p, status)
+    v.canvas_static(key, ui.Size { w: 18.0, h: 18.0 }) { mut c =>
+        let line = ui.canvas.StrokeStyle { width: 1.6, ink, caps: ui.CAP_ROUND }
+        match status {
+            .Good => {
+                c.line(at(3.5, 9.5), at(7.0, 13.0), line)
+                c.line(at(7.0, 13.0), at(14.5, 5.0), line)
+            }
+            .Info => {
+                c.arc(at(9.0, 9.0), 7.0, 0.0, 6.2832, line)
+                c.line(at(9.0, 8.5), at(9.0, 12.5), line)
+                c.line(at(9.0, 5.5), at(9.0, 5.6), line)
+            }
+            .Warn => {
+                c.line(at(9.0, 2.5), at(16.0, 15.0), line)
+                c.line(at(16.0, 15.0), at(2.0, 15.0), line)
+                c.line(at(2.0, 15.0), at(9.0, 2.5), line)
+                c.line(at(9.0, 7.5), at(9.0, 10.5), line)
+                c.line(at(9.0, 12.7), at(9.0, 12.8), line)
+            }
+            .Bad => {
+                c.line(at(4.5, 4.5), at(13.5, 13.5), line)
+                c.line(at(13.5, 4.5), at(4.5, 13.5), line)
+            }
+        }
+    }
+}
+
+/// One "label   value" line. With a status, the value has its colour and a marker.
+pub fn fact_row<Msg>(mut v: ui.View<Msg>, key: str, p: Palette, label: str, value: str, status: Option<Status>) {
+    let name = v.style(text_style(p.inactive_fg, ui.FACE_REGULAR, TEXT))
+    let ink = v.style(text_style(status_ink(p, status ?? .Info), ui.FACE_REGULAR, TEXT))
+    v.row(key, ui.Box { align: .Center }) { mut v =>
+        v.text_box("label", label, .Fixed { pt: LABEL_WIDTH }, .Hug, name)
+        // The marker keeps its space when there is none, so all the values line up.
+        v.row("marker", ui.Box { w: .Fixed { pt: MARKER_WIDTH }, justify: .Center }) { mut v =>
+            if status is .Some(s) { marker(mut v, "sign", p, s) }
+        }
+        v.text_box("value", value, .Fill, .Hug, ink)
+    }
+}
+
+/// A named block of colour.
+pub fn swatch<Msg>(mut v: ui.View<Msg>, key: str, name: str, bg: ui.Color, fg: ui.Color) {
+    let shape = v.style(ui.Style { bg: .Some(bg), radius: 4.0 })
+    let ink = v.style(text_style(fg, ui.FACE_REGULAR, TEXT))
+    v.row(key, ui.Box { h: .Fixed { pt: 48.0 }, align: .Center, justify: .Center, style: shape }) { mut v =>
+        v.text("name", name, ink)
+    }
+}

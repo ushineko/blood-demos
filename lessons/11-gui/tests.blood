@@ -1,0 +1,206 @@
+/// The gallery without a window or a GPU: `ui.Scene` lays it out, takes input and runs its timers.
+namespace gallery
+
+const SECOND: u64 = 1_000_000_000
+
+/// Lays out the current state.
+fn show(mut w: ui.Scene<Msg>, s: State) {
+    w.invalidate()
+    let shell = ui.FakeShell {}
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+}
+
+fn open(s: State) -> ui.Scene<Msg> {
+    let w = ui.Scene.open<Msg>(4096, desygn.WIDTH, desygn.HEIGHT)
+    w.prefer(.Instant)
+    show(mut w, s)
+    move w
+}
+
+fn send(mut w: ui.Scene<Msg>, mut s: State, input: ui.Input) {
+    w.input_with(mut s, input, draw, on)
+    show(mut w, s)
+}
+
+/// Clicks the middle of a widget, as a pointer does. What is above the widget gets the click.
+fn click(mut w: ui.Scene<Msg>, mut s: State, id: ui.Id) {
+    let .Some(r) = w.rect_of(id) else { assert false; return }
+    let (x, y): (f32, f32) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    send(mut w, mut s, .Move { x, y })
+    send(mut w, mut s, .Down { x, y })
+    send(mut w, mut s, .Up { x, y })
+}
+
+/// Moves the clock to `tenths` tenths of a second, one step at a time.
+fn run_until(mut w: ui.Scene<Msg>, mut s: State, from: u64, to: u64) {
+    for tenth in from + 1..to + 1 { send(mut w, mut s, .Tick { now_ns: tenth * SECOND / 10 }) }
+}
+
+fn root() -> ui.Id { ui.key("window") }
+fn page() -> ui.Id { root().child("page") }
+fn nav(section: str) -> ui.Id { page().child("middle").child("nav").child(section) }
+fn content(section: u64) -> ui.Id { page().child("middle").child("content $section") }
+fn job(name: str) -> ui.Id { content(2).child("jobs").child("row").child(name) }
+
+test "a click on a navigation row opens that section at its top" {
+    let s = State {}
+    let w = open(s)
+    defer { w.close() }
+    for i in 0..SECTIONS.len() {
+        click(mut w, mut s, nav(SECTIONS[i]))
+        assert s.section == i
+        assert w.rect_of(content(i)) is .Some(_)
+        assert w.scroll_of(content(i)) == 0.0
+    }
+}
+
+test "a click on a scheme changes the colour of the window" {
+    let s = State {}
+    let w = open(s)
+    defer { w.close() }
+    for i in 0..s.palettes.len() {
+        click(mut w, mut s, content(0).child("schemes").index(i / 3).child("scheme $i"))
+        assert s.scheme == i
+        let .Some(node) = w.slab.v.decl.find(root()) else { assert false; return }
+        let style = w.slab.shown.style[node.to_u64()]
+        assert style.bg == .Some(s.palettes[i].window_bg)
+    }
+}
+
+test "a banner and the busy popup move no other widget" {
+    for section in 0..SECTIONS.len() {
+        let plain = State { section }
+        let w = open(plain)
+        defer { w.close() }
+        let ids = w.slab.v.decl.id.clone()
+        let before = ui.snapshot_rects(w, ids)
+        assert before.len() > 20
+
+        let banner = State { section, banner: .Some(Report { text: "A text. ".repeat(40), status: .Bad }) }
+        let busy = State { section, running: .Some(Running { job: Job { ticks: 300, can_cancel: true }, number: 1, done: BUSY_AFTER }) }
+        for (s, layer) in [(banner, "banner"), (busy, "busy")] {
+            show(mut w, s)
+            assert w.rect_of(root().child(layer)) is .Some(_)
+            let after = ui.snapshot_rects(w, ids)
+            assert after.len() == before.len()
+            for i in 0..before.len() { assert after[i].id == before[i].id && after[i].rect == before[i].rect }
+        }
+        show(mut w, plain)
+        assert ui.snapshot_rects(w, ids).len() == before.len()
+        assert w.rect_of(root().child("busy")) is .None
+    }
+}
+
+test "each section has one scroller" {
+    for section in 0..SECTIONS.len() {
+        let w = open(State { section })
+        defer { w.close() }
+        assert w.routing.displayed.scrolls.len() == 1
+        assert w.scroll_range_of(content(section)) is .Some(_)
+    }
+}
+
+test "the popup waits 300 ms, and the job ends with a banner that goes away after 6 seconds" {
+    let s = State { section: 2 }
+    let w = open(s)
+    defer { w.close() }
+    click(mut w, mut s, job("run"))
+    assert s.running is .Some(_)
+    run_until(mut w, mut s, 0, 2)
+    assert w.rect_of(root().child("busy")) is .None
+    run_until(mut w, mut s, 2, 3)
+    assert w.rect_of(root().child("busy")) is .Some(_)
+    run_until(mut w, mut s, 3, 30)
+    assert s.running is .None && s.runs == 1
+    assert w.rect_of(root().child("busy")) is .None
+    assert w.rect_of(root().child("banner")) is .Some(_)
+    run_until(mut w, mut s, 30, 89)
+    assert s.banner is .Some(_)
+    run_until(mut w, mut s, 89, 90)
+    assert s.banner is .None
+}
+
+test "a failure stays until it is dismissed" {
+    let s = State { section: 2 }
+    let w = open(s)
+    defer { w.close() }
+    click(mut w, mut s, job("fail"))
+    run_until(mut w, mut s, 0, 600)
+    assert s.runs == 0 && s.last.status == .Bad
+    assert s.banner is .Some(_)
+    click(mut w, mut s, root().child("banner").child("box").child("dismiss"))
+    assert s.banner is .None
+}
+
+test "an old timer does not end a newer banner, and a job does not keep an old one" {
+    let s = State { section: 2 }
+    let w = open(s)
+    defer { w.close() }
+    let banners = content(2).child("banners").child("row")
+    click(mut w, mut s, banners.child("good"))
+    run_until(mut w, mut s, 0, 40)
+    click(mut w, mut s, banners.child("info"))
+    run_until(mut w, mut s, 40, 70)
+    assert s.banner is .Some(_)
+    click(mut w, mut s, job("long"))
+    run_until(mut w, mut s, 70, 100)
+    assert s.running is .Some(_) && s.banner is .None
+}
+
+test "only Cancel can be used while the popup is open" {
+    let s = State { section: 2 }
+    let w = open(s)
+    defer { w.close() }
+    click(mut w, mut s, job("long"))
+    run_until(mut w, mut s, 0, 5)
+    click(mut w, mut s, nav("About"))
+    click(mut w, mut s, job("run"))
+    assert s.section == 2 && s.jobs == 1
+    // The keyboard stays in the popup too.
+    let cancel = root().child("busy").child("box").child("cancel")
+    for _ in 0..3u64 {
+        send(mut w, mut s, .Key { key: .Tab })
+        assert w.focused() == cancel
+    }
+    click(mut w, mut s, cancel)
+    assert s.running is .None && s.last.status == .Warn
+}
+
+test "a click beside a banner reaches the section, and a disabled button keeps its place" {
+    let s = State { section: 2, banner: .Some(Report { text: "text", status: .Bad }) }
+    let w = open(s)
+    defer { w.close() }
+    let before = w.rect_of(job("run"))
+    click(mut w, mut s, job("run"))
+    assert s.running is .Some(_)
+    assert w.rect_of(job("run")) == before
+    click(mut w, mut s, job("fail"))
+    assert s.jobs == 1
+}
+
+test "F5 and Ctrl+R refresh" {
+    let s = State {}
+    let w = open(s)
+    defer { w.close() }
+    send(mut w, mut s, .Key { key: .F { n: 5 } })
+    send(mut w, mut s, .Key { key: .Char { ch: 'r' }, mods: ui.Mods { cmd: true } })
+    assert s.refreshes == 2
+}
+
+test "a resize keeps the navigation's part of the width" {
+    let s = State { section: 2 }
+    let w = open(s)
+    defer { w.close() }
+    // `ui` does not call `draw` for a resize, so a size worked out from the window's size would be the old one.
+    assert ui.lint_viewport_read(w) is .None
+    let sizes: [(f32, f32); 3] = [(760.0, 420.0), (1920.0, 1080.0), (desygn.WIDTH, desygn.HEIGHT)]
+    for (width, height) in sizes {
+        // Not `send`, which draws again.
+        w.input_with(mut s, .Resize { width, height }, draw, on)
+        let shell = ui.FakeShell {}
+        let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+        let (.Some(rows), .Some(section)) = (w.rect_of(page().child("middle").child("nav")), w.rect_of(content(2))) else { assert false; return }
+        assert (rows.w / (rows.w + section.w) - desygn.NAV_SHARE).abs() < 0.001
+        assert section.y + section.h < height - 40.0
+    }
+}

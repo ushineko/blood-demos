@@ -1,0 +1,99 @@
+/// The gallery's state, and what each message does to it. `sections.blood` draws it.
+namespace gallery
+
+@derive(Copy, Eq)
+pub enum Msg {
+    Go(u64)
+    Scheme(u64)
+    Start(Job)
+    /// Time passed for the job with this number.
+    Tick(u64)
+    Cancel
+    Show(desygn.Status)
+    /// The time of the banner with this number is over.
+    Expire(u64)
+    Dismiss
+    Refresh
+}
+
+/// A pretend job. It takes `ticks` tenths of a second.
+@derive(Copy, Eq)
+pub struct Job { ticks: u64, can_cancel: bool = false, fails: bool = false }
+
+@derive(Copy, Eq)
+pub struct Running { job: Job, number: u64, done: u64 = 0 }
+
+/// A text and what it means.
+pub struct Report { text: str, status: desygn.Status }
+
+pub struct State {
+    palettes: Vec<desygn.Palette> = desygn.schemes()
+    scheme: u64 = 0
+    section: u64 = 0
+    running: Option<Running> = .None
+    last: Report = Report { text: "idle", status: .Info }
+    runs: u64 = 0
+    refreshes: u64 = 0
+    banner: Option<Report> = .None
+    /// Each job and each banner has a number, so a late timer cannot end a newer one.
+    jobs: u64 = 0
+    banners: u64 = 0
+}
+
+/// The popup waits this many ticks. Most operations are done by then, and a popup that blinks helps nobody.
+pub const BUSY_AFTER: u64 = 3
+
+fn flash(mut s: State, mut cmds: ui.Cmds<Msg>, move text: str, status: desygn.Status) {
+    s.banners += 1
+    s.banner = .Some(Report { text, status })
+    if desygn.banner_time(status) is .Some(time) { cmds.after(time, .Expire(s.banners)) }
+}
+
+fn tick_later(mut cmds: ui.Cmds<Msg>, number: u64) { cmds.after(std.time.millis(100), .Tick(number)) }
+
+pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match msg {
+        .Go(section) => s.section = section
+        .Scheme(scheme) => s.scheme = scheme
+        .Start(job) => if s.running is .None {
+            s.jobs += 1
+            s.running = .Some(Running { job, number: s.jobs })
+            s.last = Report { text: "running", status: .Info }
+            tick_later(mut cmds, s.jobs)
+        }
+        .Tick(number) => if s.running is .Some(run) && run.number == number {
+            if run.done + 1 < run.job.ticks {
+                s.running = .Some(Running { done: run.done + 1, ..run })
+                tick_later(mut cmds, number)
+            } else {
+                s.running = .None
+                if run.job.fails {
+                    s.last = Report { text: "failed", status: .Bad }
+                    flash(mut s, mut cmds, "The job was asked to fail.", .Bad)
+                } else {
+                    s.runs += 1
+                    s.last = Report { text: "finished", status: .Good }
+                    flash(mut s, mut cmds, "The job finished.", .Good)
+                }
+            }
+        }
+        .Cancel => {
+            s.running = .None
+            s.last = Report { text: "cancelled", status: .Warn }
+            flash(mut s, mut cmds, "The job was cancelled.", .Warn)
+        }
+        .Show(status) => {
+            let text = match status {
+                .Info => "Something to know. It goes away after 6 seconds.",
+                .Good => "The operation succeeded.",
+                .Warn => "Something needs attention. Warnings stay for 12 seconds.",
+                .Bad => "A failure. It stays until it is dismissed.",
+            }
+            flash(mut s, mut cmds, text, status)
+        }
+        .Expire(number) => if number == s.banners { s.banner = .None }
+        .Dismiss => s.banner = .None
+        .Refresh => s.refreshes += 1
+    }
+    move cmds
+}

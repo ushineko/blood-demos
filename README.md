@@ -9,7 +9,7 @@ This is an experiment. The plan is in
 
 ## Status
 
-Phases 1 to 4 of 6 are written. A GUI in the ushineko style and a larger program that joins the parts come next.
+Phases 1 to 5 of 6 are written. A larger program that joins the parts comes next.
 
 | Directory | Content |
 |---|---|
@@ -23,6 +23,8 @@ Phases 1 to 4 of 6 are written. A GUI in the ushineko style and a larger program
 | [`lessons/08-standard-library`](lessons/08-standard-library/README.md) | Strings, lists, maps, sets, sorting, JSON, time, files |
 | [`lessons/09-rest-services`](lessons/09-rest-services/README.md) | Two REST services, and what happens when one is slow or down |
 | [`lessons/10-web-ui`](lessons/10-web-ui/README.md) | A web page that runs Blood rules as WebAssembly |
+| [`lessons/11-gui`](lessons/11-gui/README.md) | A desktop program with the look of the ushineko tools |
+| [`desygn`](desygn) | The package behind it: nine colour schemes, widgets and the window |
 | [`spikes/live-window`](spikes/live-window/README.md) | A native window that stores its clicks in SQLite |
 
 ## Before using Blood for real work

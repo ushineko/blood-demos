@@ -1,7 +1,7 @@
 /// Opens a native window, and writes each click to a SQLite file.
 ///
 /// It answers the two questions that spec 001 left open: whether a live window takes input, and
-/// whether one program can use `ui` together with other packages. Lesson 08 replaces its styling.
+/// whether one program can use `ui` together with other packages. Lesson 11 has the full design.
 namespace live_window
 
 @derive(Copy, Eq) enum Msg { Record, Scheme }

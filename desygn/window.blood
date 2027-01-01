@@ -1,0 +1,131 @@
+/// The window around every section: header, navigation, content and status bar, with the banner and the busy popup
+/// above them. Two rules hold here. Nothing temporary moves the interface, and each section has one scroller.
+namespace desygn
+
+pub const WIDTH: f32 = 1180.0
+pub const HEIGHT: f32 = 760.0
+/// The navigation's part of the width.
+pub const NAV_SHARE: f32 = 0.16
+/// The width of the dark strip beside the navigation.
+priv const STRIP: f32 = 5.0
+
+/// One row of the navigation.
+pub struct Section<Msg> { title: str, msg: Msg }
+
+/// The result of an operation. It is above the content, and a click beside it reaches what is below.
+pub struct Banner<Msg> { text: str, status: Status, dismiss: Msg }
+
+/// An operation that runs. It covers the window, so its Cancel is the only button that can be used.
+pub struct Busy<Msg> { text: str, step: u64, cancel: Option<Msg> }
+
+/// What the window shows besides the section.
+pub struct Frame<Msg> {
+    title: str
+    sections: Vec<Section<Msg>>
+    current: u64
+    banner: Option<Banner<Msg>> = .None
+    busy: Option<Busy<Msg>> = .None
+}
+
+/// How long a banner stays. `None` means until it is dismissed: an error that goes away by itself is not read.
+pub fn banner_time(status: Status) -> Option<std.time.Duration> {
+    match status {
+        .Bad => .None,
+        .Warn => .Some(std.time.seconds(12)),
+        .Info | .Good => .Some(std.time.seconds(6)),
+    }
+}
+
+/// Draws the window. `actions` fills the end of the header, `content` the section, and `status` the status bar.
+pub fn window<Msg: std.Clone>(
+    mut v: ui.View<Msg>, p: Palette, frame: Frame<Msg>,
+    actions: (mut ui.View<Msg>) -> (), content: (mut ui.View<Msg>) -> (), status: (mut ui.View<Msg>) -> (),
+) {
+    let ground = v.style(ui.Style { bg: .Some(p.window_bg) })
+    v.stack("window", ui.Box { h: .Fill, style: ground }) { mut v =>
+        v.col("page", ui.Box { h: .Fill, gap: p.padding, pad: ui.Insets.all(p.padding) }) { mut v =>
+            v.row("header", ui.Box { h: .Fixed { pt: 42.0 }, align: .Center, gap: p.padding, pad: ui.Insets.xy(p.padding, 0.0) }) { mut v =>
+                bold(mut v, "name", p, frame.title)
+                actions(mut v)
+            }
+            separator(mut v, "header line", p)
+            // Tracks and not a width worked out here: a resize lays the window out again without calling this function.
+            v.grid("middle", ui.Box { h: .Fill }, [.Fr { n: NAV_SHARE }, .Fixed { pt: STRIP }, .Fr { n: 1.0 - NAV_SHARE }]) { mut v =>
+                navigation(mut v, p, frame)
+                let strip = v.style(ui.Style { bg: .Some(over(p.window_bg, black(), SHADE)) })
+                v.rect("strip", ui.Box { h: .Fill, style: strip })
+                // The key has the section's number in it, so a new section starts at its top.
+                v.scroll("content ${frame.current}", ui.Box { h: .Fill, gap: p.padding }) { mut v => content(mut v) }
+            }
+            separator(mut v, "status line", p)
+            v.row("status", ui.Box { h: .Fixed { pt: 40.0 }, align: .Center, pad: ui.Insets.xy(p.padding, 0.0) }) { mut v =>
+                status(mut v)
+            }
+        }
+        if frame.banner is .Some(b) { banner(mut v, p, b) }
+        if frame.busy is .Some(b) { busy(mut v, p, b) }
+    }
+}
+
+/// One fact in the status bar: what it is, dimmed, and its value.
+pub fn segment<Msg>(mut v: ui.View<Msg>, key: str, p: Palette, label: str, value: str, status: Status) {
+    let name = v.style(text_style(p.inactive_fg, ui.FACE_REGULAR, TEXT))
+    v.row(key, ui.Box { w: .Hug, align: .Center }) { mut v =>
+        v.text("label", label, name)
+        status_text(mut v, "value", p, status, value)
+    }
+}
+
+fn navigation<Msg: std.Clone>(mut v: ui.View<Msg>, p: Palette, frame: Frame<Msg>) {
+    let plain = ui.Style {
+        radius: p.radius, bg: .Some(p.window_bg), hover_bg: .Some(over(p.window_bg, p.hover, 0.2)),
+        ..text_style(p.window_fg, ui.FACE_REGULAR, TEXT)
+    }
+    let off = v.style(plain)
+    let on = v.style(ui.Style { color: .Some(p.selection_fg), bg: .Some(p.selection_bg), hover_bg: .Some(p.selection_bg), ..plain })
+    v.col("nav", ui.Box { h: .Fill, gap: (p.padding - 1.0) / 2.0 }) { mut v =>
+        for i in 0..frame.sections.len() {
+            if i > 0 { separator(mut v, "line $i", p) }
+            let row = frame.sections[i]
+            v.button_box(row.title, row.title, .Fill, .Hug, if i == frame.current { on } else { off }, row.msg.clone())
+        }
+    }
+}
+
+fn banner<Msg: std.Clone>(mut v: ui.View<Msg>, p: Palette, b: Banner<Msg>) {
+    let layer = v.style(ui.Style { overlay: true, blocks_input: false })
+    // The tint is mixed with the window colour, so the section below does not show through the text.
+    let tint = over(p.window_bg, status_color(p, b.status), 0.25)
+    let shape = v.style(ui.Style { bg: .Some(tint), border: .Some(p.separator), border_w: 1.0, radius: 4.0 })
+    v.col("banner", ui.Box { h: .Fill, align: .Center, justify: .End, pad: ui.Insets { left: 40.0, right: 40.0, bottom: 56.0 }, style: layer }) { mut v =>
+        v.row("box", ui.Box { max_w: 720.0, align: .Center, gap: p.padding, pad: ui.Insets.all(p.padding + 4.0), style: shape }) { mut v =>
+            marker(mut v, "sign", p, b.status)
+            body(mut v, "text", p, b.text)
+            button(mut v, "dismiss", p, .Normal, "Dismiss", true, b.dismiss.clone())
+        }
+    }
+}
+
+priv const BAR: f32 = 320.0
+priv const BAR_PART: f32 = 80.0
+
+fn busy<Msg: std.Clone>(mut v: ui.View<Msg>, p: Palette, b: Busy<Msg>) {
+    let shade = v.style(ui.Style { bg: .Some(ui.Color.with_alpha(black(), SHADE)), overlay: true })
+    let shape = v.style(ui.Style { bg: .Some(p.window_bg), border: .Some(p.separator), border_w: 1.0, radius: 4.0 })
+    let track = v.style(ui.Style { bg: .Some(p.view_bg), radius: 2.0 })
+    let part = v.style(ui.Style { bg: .Some(p.selection_bg), radius: 2.0 })
+    // The bar moves to and fro. It does not fill, because nobody knows how much work is left.
+    let turn = b.step % 24
+    let at = if turn < 12 { turn } else { 24 - turn }
+    let offset = (BAR - BAR_PART) * at.to_f32() / 12.0
+    v.col("busy", ui.Box { h: .Fill, align: .Center, justify: .Center, style: shade }) { mut v =>
+        v.col("box", ui.Box { w: .Fixed { pt: BAR + 32.0 }, align: .Center, gap: 8.0, pad: ui.Insets.all(16.0), style: shape }) { mut v =>
+            bold(mut v, "text", p, b.text)
+            v.row("bar", ui.Box { w: .Fixed { pt: BAR }, h: .Fixed { pt: 4.0 }, style: track }) { mut v =>
+                v.spacer("gap", .Fixed { pt: offset }, .Fill)
+                v.rect("part", ui.Box { w: .Fixed { pt: BAR_PART }, h: .Fill, style: part })
+            }
+            if b.cancel is .Some(msg) { button(mut v, "cancel", p, .Normal, "Cancel", true, msg.clone()) }
+        }
+    }
+}

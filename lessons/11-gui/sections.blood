@@ -1,0 +1,152 @@
+namespace gallery
+
+pub const SECTIONS: [str; 4] = ["Appearance", "Widgets", "Shell", "About"]
+
+pub fn draw(s: State, mut v: ui.View<Msg>) {
+    let p = s.palettes[s.scheme]
+    v.key(.F { n: 5 }, ui.Mods {}, .Refresh)
+    // Ctrl is called `cmd` here, also on Linux.
+    v.key(.Char { ch: 'r' }, ui.Mods { cmd: true }, .Refresh)
+    let rows: Vec<desygn.Section<Msg>> = []
+    for i in 0..SECTIONS.len() { rows.push(desygn.Section { title: SECTIONS[i].clone(), msg: .Go(i) }) }
+    let frame = desygn.Frame { title: "desygn", sections: rows, current: s.section }
+    if s.banner is .Some(b) {
+        frame.banner = .Some(desygn.Banner { text: b.text.clone(), status: b.status, dismiss: .Dismiss })
+    }
+    if s.running is .Some(run) && run.done >= BUSY_AFTER {
+        let cancel: Option<Msg> = if run.job.can_cancel { .Some(.Cancel) } else { .None }
+        frame.busy = .Some(desygn.Busy { text: "Running the demo job...", step: run.done, cancel })
+    }
+    desygn.window(
+        mut v, p, frame,
+        { mut v => desygn.button(mut v, "refresh", p, .Normal, "Refresh", true, .Refresh) },
+        { mut v =>
+            match s.section {
+                0 => appearance(mut v, p, s),
+                1 => widgets(mut v, p),
+                2 => shell(mut v, p, s),
+                _ => about(mut v, p),
+            }
+        },
+        { mut v =>
+            desygn.segment(mut v, "job", p, "job", s.last.text, s.last.status)
+            desygn.segment(mut v, "runs", p, "runs", "${s.runs}", .Info)
+            desygn.segment(mut v, "refreshes", p, "refreshes", "${s.refreshes}", .Info)
+        },
+    )
+}
+
+fn appearance(mut v: ui.View<Msg>, p: desygn.Palette, s: State) {
+    desygn.heading(mut v, "heading", p, "Appearance", "How this window looks. A scheme applies at once, and to the whole window.")
+    desygn.card(mut v, "schemes", p, "Colour scheme") { mut v =>
+        for row in 0..3u64 {
+            v.row_ix(row, ui.Box { gap: p.padding }) { mut v =>
+                for i in row * 3..std.num.min(row * 3 + 3, s.palettes.len()) {
+                    let look = if i == s.scheme { desygn.Look.Primary } else { desygn.Look.Normal }
+                    desygn.button(mut v, "scheme $i", p, look, s.palettes[i].name, true, .Scheme(i))
+                }
+            }
+        }
+        desygn.dim(mut v, "facts", p, "${p.name}: corner radius ${p.radius}, padding ${p.padding}.")
+    }
+    desygn.card(mut v, "sizes", p, "Text sizes") { mut v =>
+        desygn.sized(mut v, "heading", p, .Heading, "Heading, 1.3 times the base")
+        desygn.sized(mut v, "subheading", p, .Subheading, "Subheading, 1.15 times the base")
+        desygn.sized(mut v, "body", p, .Body, "Body, the base size of 12")
+        desygn.sized(mut v, "caption", p, .Caption, "Caption, 0.85 times the base")
+    }
+}
+
+fn widgets(mut v: ui.View<Msg>, p: desygn.Palette) {
+    desygn.heading(mut v, "heading", p, "Widgets", "The small shared vocabulary. A section is built from these.")
+    desygn.card(mut v, "facts", p, "A card") { mut v =>
+        desygn.fact_row(mut v, "status", p, "Status", "running", .Some(.Good))
+        desygn.fact_row(mut v, "last", p, "Last run", "1h ago", .Some(.Info))
+        desygn.fact_row(mut v, "warnings", p, "Warnings", "2", .Some(.Warn))
+        desygn.fact_row(mut v, "failures", p, "Failures", "1", .Some(.Bad))
+        desygn.fact_row(mut v, "size", p, "Size", "1.5 MiB", .None)
+    }
+    desygn.card(mut v, "buttons", p, "Buttons") { mut v =>
+        v.row("row", ui.Box { gap: p.padding }) { mut v =>
+            desygn.button(mut v, "normal", p, .Normal, "Normal", true, .Show(.Info))
+            desygn.button(mut v, "primary", p, .Primary, "Primary", true, .Show(.Good))
+            desygn.button(mut v, "danger", p, .Danger, "Danger", true, .Show(.Bad))
+            desygn.button(mut v, "disabled", p, .Normal, "Disabled", false, .Show(.Info))
+        }
+    }
+    desygn.card(mut v, "status", p, "Status") { mut v =>
+        v.row("row", ui.Box { align: .Center }) { mut v =>
+            desygn.marker(mut v, "info sign", p, .Info)
+            desygn.status_text(mut v, "info", p, .Info, "info")
+            desygn.marker(mut v, "good sign", p, .Good)
+            desygn.status_text(mut v, "good", p, .Good, "good")
+            desygn.marker(mut v, "warn sign", p, .Warn)
+            desygn.status_text(mut v, "warn", p, .Warn, "warn")
+            desygn.marker(mut v, "bad sign", p, .Bad)
+            desygn.status_text(mut v, "bad", p, .Bad, "bad")
+        }
+    }
+    desygn.action(
+        mut v, "action", p, .Normal, "Action", "A titled block that says what will happen, and one button.", "Do it", true, .Show(.Good),
+    )
+    desygn.separator(mut v, "action line", p)
+    desygn.action(
+        mut v, "remove", p, .Danger, "Action, danger", "The same shape for something that cannot be undone.", "Remove...", true,
+        .Show(.Bad),
+    )
+}
+
+fn shell(mut v: ui.View<Msg>, p: desygn.Palette, s: State) {
+    let free = s.running is .None
+    desygn.heading(
+        mut v, "heading", p, "Shell",
+        "The window and how it reports work. A popup shows that a job runs after 300 ms, a second job cannot start, and a failure stays on screen.",
+    )
+    desygn.card(mut v, "jobs", p, "Jobs") { mut v =>
+        desygn.body(mut v, "text", p, "These buttons are disabled while a job runs. They keep their place and their size.")
+        v.row("row", ui.Box { gap: p.padding }) { mut v =>
+            desygn.button(mut v, "run", p, .Normal, "Run (3 s)", free, .Start(Job { ticks: 30 }))
+            desygn.button(mut v, "long", p, .Normal, "Run cancellable (30 s)", free, .Start(Job { ticks: 300, can_cancel: true }))
+            desygn.button(mut v, "fail", p, .Danger, "Run and fail (2 s)", free, .Start(Job { ticks: 20, fails: true }))
+        }
+    }
+    desygn.card(mut v, "banners", p, "Banners") { mut v =>
+        desygn.body(mut v, "text", p, "One banner at a time, above the content and never in it.")
+        v.row("row", ui.Box { gap: p.padding }) { mut v =>
+            desygn.button(mut v, "info", p, .Normal, "Info", true, .Show(.Info))
+            desygn.button(mut v, "good", p, .Normal, "Good", true, .Show(.Good))
+            desygn.button(mut v, "warn", p, .Normal, "Warn", true, .Show(.Warn))
+            desygn.button(mut v, "bad", p, .Normal, "Bad", true, .Show(.Bad))
+        }
+    }
+    desygn.card(mut v, "roles", p, "Scheme roles") { mut v =>
+        v.row("row", ui.Box { gap: p.padding }) { mut v =>
+            desygn.swatch(mut v, "window", "Window", p.window_bg, p.window_fg)
+            desygn.swatch(mut v, "view", "View", p.view_bg, p.view_fg)
+            desygn.swatch(mut v, "button", "Button", p.button_bg, p.button_fg)
+            desygn.swatch(mut v, "selection", "Selection", p.selection_bg, p.selection_fg)
+            desygn.swatch(mut v, "header", "Header", p.view_alt_bg, p.view_fg)
+            desygn.swatch(mut v, "tooltip", "Tooltip", p.tooltip_bg, p.window_fg)
+        }
+    }
+}
+
+const NOTES: [(str, str); 7] = [
+    ("What this is", "A gallery of the desygn package, which applies the rules of the fynedesygn design system in Blood."),
+    ("Nothing temporary moves the interface", "A banner and the busy popup are above the content. A row that moves away from the pointer during a click is dangerous in a window with a Remove button."),
+    ("One scroller for each section", "The window owns the scroller of the section. A second one inside it would stop the page wherever the pointer is."),
+    ("A button keeps its place", "A button that cannot be used now is disabled and not hidden, so the buttons beside it stay where they are."),
+    ("Colour comes from the scheme", "A widget asks for a status and not for a colour, so it can be read in all nine schemes."),
+    ("Colour is not alone", "Each status also has its own sign, for people who cannot tell the colours apart."),
+    ("Errors stay", "A success goes away after 6 seconds and a warning after 12. An error waits until it is dismissed."),
+]
+
+fn about(mut v: ui.View<Msg>, p: desygn.Palette) {
+    desygn.heading(mut v, "heading", p, "About", "The rules behind this window.")
+    for i in 0..NOTES.len() {
+        v.col_ix(i, ui.Box {}) { mut v =>
+            desygn.bold(mut v, "title", p, NOTES[i].0)
+            desygn.dim(mut v, "detail", p, NOTES[i].1)
+        }
+    }
+}

@@ -2,7 +2,7 @@
 # Check everything in this repository, and name whatever fails.
 #
 # usage: scripts/check.sh [--no-gui] [--no-browser]
-#   --no-gui      skip everything that needs wgpu-native: the packages in spikes/ and the window test
+#   --no-gui      skip everything that needs wgpu-native: desygn, lesson 11, the packages in spikes/ and the window tests
 #   --no-browser  skip the test of lesson 10 that needs Chromium
 set -euo pipefail
 
@@ -76,19 +76,30 @@ check_window() {
 # The packages do not depend on each other, so they are checked at the same time.
 shopt -s nullglob
 jobs=()
-run "scripts: shellcheck" shellcheck -x scripts/*.sh lessons/*/*.sh >"$logs/00"
-packages=(lessons/*/package.blood lessons/*/*/package.blood)
-lessons=(lessons/*)
+run "scripts: shellcheck" shellcheck -x scripts/*.sh lessons/*/*.sh desygn/*.sh >"$logs/00"
+run "desygn: colours equal fynedesygn" desygn/schemes.sh >"$logs/05"
+packages=()
+lessons=()
+for dir in lessons/*; do
+    if [[ "$dir" == lessons/11-gui ]] && ((!gui)); then continue; fi
+    packages+=("$dir"/package.blood "$dir"/*/package.blood)
+    lessons+=("$dir")
+done
 if ((gui)); then
-    packages+=(spikes/*/package.blood)
+    packages+=(desygn/package.blood spikes/*/package.blood)
     lessons+=(spikes/*)
+else
+    printf 'skip  desygn, lessons/11-gui, spikes\n' >"$logs/06"
 fi
 for manifest in "${packages[@]}"; do
     dir="${manifest%/package.blood}"
     check_package "$dir" >"$logs/10-${dir//\//-}" &
     jobs+=("$!=$dir")
 done
+# This lesson measures a timeout, so it runs when the machine is free again.
+timed=lessons/09-rest-services
 for dir in "${lessons[@]}"; do
+    if [[ "$dir" == "$timed" ]]; then continue; fi
     check_lesson "$dir" >"$logs/10-${dir//\//-}-lesson" &
     jobs+=("$!=$dir")
 done
@@ -100,6 +111,7 @@ for job in "${jobs[@]}"; do
     # A job that stops early must not look like one that passed.
     wait "${job%%=*}" || printf 'FAIL  %s: the check itself stopped\n' "${job#*=}" >>"$logs/30-stopped"
 done
+check_lesson "$timed" >"$logs/10-${timed//\//-}-lesson"
 
 cat "$logs"/*
 mapfile -t failed < <(sed -n 's/^FAIL  //p' "$logs"/*)

@@ -1,0 +1,33 @@
+namespace gallery
+
+/// The position of `name` in `names`, or an explanation with the names that exist.
+fn choice(what: str, name: str, names: Vec<str>) -> u64 needs { std.sys.Stdio } {
+    let .Some(at) = names.find_index({ n => n == name }) else {
+        std.sys.Stdio.eprintln("no $what called \"$name\". There is: ${std.text.join(names, ", ")}")
+        return 0
+    }
+    at
+}
+
+/// usage: gallery [--scheme NAME] [--section NAME] [--show banner|busy]
+/// `ui` itself adds `--headless-render FILE --frames N`, which draws to a PNG file and opens no window.
+pub fn main() -> u8 {
+    provide { std.sys.Host, ui.WindowHost } {
+        let s = State {}
+        let args = std.os.args()
+        for i in 1..std.num.max(args.len(), 1) {
+            let value = args[i]
+            match args[i - 1] {
+                "--scheme" => s.scheme = choice("scheme", value, s.palettes.map({ p => p.name.clone() }))
+                "--section" => s.section = choice("section", value, SECTIONS.to_vec())
+                "--show" => if value == "busy" {
+                    s.running = .Some(Running { job: Job { ticks: 300, can_cancel: true }, number: 1, done: 6 })
+                } else {
+                    s.banner = .Some(Report { text: "A failure. It stays until it is dismissed.", status: .Bad })
+                }
+                _ => {}
+            }
+        }
+        ui.run("desygn gallery", desygn.WIDTH, desygn.HEIGHT, s, draw, on)
+    }
+}

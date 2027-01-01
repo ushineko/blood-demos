@@ -1,0 +1,8 @@
+/// The fynedesygn design system for Blood's `ui`: colour schemes, widgets and the window around them.
+Package {
+    name: "desygn"
+    caps: []
+    deps: [
+        Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }
+    ]
+}

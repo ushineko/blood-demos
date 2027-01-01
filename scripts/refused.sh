@@ -29,7 +29,8 @@ refuse() {
     cp "$1" "$dir/lesson/refused.blood"
     printf 'Workspace { %s, members: ["lesson"] }\n' "$(grep -o 'toolchain: "[^"]*"' workspace.blood)" \
         >"$dir/workspace.blood"
-    ! (cd "$dir" && blood check lesson 2>&1)
+    # Without --db, Blood keeps a cache in ~/.cache/blood for every temporary directory.
+    ! (cd "$dir" && blood check lesson --db "$dir/db" 2>&1)
 }
 
 if (($# == 2)); then

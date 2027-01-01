@@ -67,7 +67,7 @@ if ((gui)); then
         need "wgpu-native $wgpu_tag in $prefix: see docs/runbook-linux.md"
     fi
     for tool in Xvfb weston xdotool sqlite3 magick; do
-        have "$tool" "used by scripts/test-live-window.sh"
+        have "$tool" "used by the window tests"
     done
 fi
 

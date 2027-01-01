@@ -52,7 +52,7 @@ sudo dnf install curl git unzip clang lld ShellCheck nodejs zlib-devel \
 
 **Check:** `clang --version` has to say 19 or newer.
 
-For the lessons without a window, `clang`, `lld`, `shellcheck`, `nodejs`, `curl` and zlib are enough, plus Chromium for
+For everything except lesson 11, `desygn` and the spike, `clang`, `lld`, `shellcheck`, `nodejs`, `curl` and zlib are enough, plus Chromium for
 lesson 10.
 
 ## 2. Install Blood 0.0.29
@@ -119,7 +119,8 @@ export PATH="$HOME/.blood/bin:$PATH"
 | The window test finds no graphics adapter | No Vulkan driver | Install the driver for the card, or `mesa-vulkan-drivers` for software rendering |
 | `syntax_error` in a lesson that was not changed | All lessons load together | The message names the file with the mistake |
 | `missing  chromium` | No browser was found | Install it, set `CHROME` to a browser based on Chromium, or use `--no-browser` |
-| `error: source is unavailable` | Seen once in Blood 0.0.29, with many Blood commands running at the same time. The cause is not known | Run the command again |
+| `error: source is unavailable` or `error: the compiler store could not be read` | Each was seen in one run with Blood 0.0.29, with many Blood commands running at the same time. The cause is not known | Run the command again |
+| No message, but every command takes seconds, also when nothing changed | Seen once in Blood 0.0.29: the cache of a checkout had 1.2 GB and no longer took new results. The cause is not known | Delete the directory that `grep -l "$PWD\"" ~/.cache/blood/v1/ws/*/origin` names. Blood makes it again |
 | A package download fails | No network, or a proxy | Run `scripts/setup.sh` again. Finished downloads are kept |
 
 ## Upgrade Blood
