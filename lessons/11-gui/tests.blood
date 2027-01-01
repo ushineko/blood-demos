@@ -204,3 +204,14 @@ test "a resize keeps the navigation's part of the width" {
         assert section.y + section.h < height - 40.0
     }
 }
+
+test "a text field takes text, and Enter sends its message" {
+    let s = State { section: 1 }
+    let w = open(s)
+    defer { w.close() }
+    click(mut w, mut s, content(1).child("field").child("entry"))
+    send(mut w, mut s, .Commit { text: "ink" })
+    assert s.typed == "ink" && s.banner is .None
+    send(mut w, mut s, .Key { key: .Enter })
+    assert s.banner is .Some(_)
+}

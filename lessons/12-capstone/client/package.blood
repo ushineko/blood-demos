@@ -1,0 +1,9 @@
+/// What the two clients of the tracker share: the list they show, the requests, and the task that sends them.
+Package {
+    name: "tracker_client"
+    caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
+    deps: [
+        Dep { name: "tracker_api", source: .Path { path: "../api" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+}

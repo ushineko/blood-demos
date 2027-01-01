@@ -51,7 +51,9 @@ fi
 have shellcheck "checks the scripts"
 have node "runs WebAssembly in lesson 05 and the browser test in lesson 10"
 have wasm-ld "links WebAssembly in lessons 05 and 10"
-have curl "sends requests in lessons 09 and 10"
+have curl "sends requests in lessons 09, 10 and 12"
+have tmux "runs the terminal client in lesson 12"
+have sqlite3 "reads the database of lesson 12"
 
 if ((browser)); then
     # env.sh finds the browser, so both scripts agree on which one it is.
@@ -66,7 +68,7 @@ if ((gui)); then
     else
         need "wgpu-native $wgpu_tag in $prefix: see docs/runbook-linux.md"
     fi
-    for tool in Xvfb weston xdotool sqlite3 magick; do
+    for tool in Xvfb weston xdotool magick; do
         have "$tool" "used by the window tests"
     done
 fi

@@ -23,7 +23,7 @@ pub fn draw(s: State, mut v: ui.View<Msg>) {
         { mut v =>
             match s.section {
                 0 => appearance(mut v, p, s),
-                1 => widgets(mut v, p),
+                1 => widgets(mut v, p, s.typed),
                 2 => shell(mut v, p, s),
                 _ => about(mut v, p),
             }
@@ -57,7 +57,7 @@ fn appearance(mut v: ui.View<Msg>, p: desygn.Palette, s: State) {
     }
 }
 
-fn widgets(mut v: ui.View<Msg>, p: desygn.Palette) {
+fn widgets(mut v: ui.View<Msg>, p: desygn.Palette, typed: str) {
     desygn.heading(mut v, "heading", p, "Widgets", "The small shared vocabulary. A section is built from these.")
     desygn.card(mut v, "facts", p, "A card") { mut v =>
         desygn.fact_row(mut v, "status", p, "Status", "running", .Some(.Good))
@@ -85,6 +85,9 @@ fn widgets(mut v: ui.View<Msg>, p: desygn.Palette) {
             desygn.marker(mut v, "bad sign", p, .Bad)
             desygn.status_text(mut v, "bad", p, .Bad, "bad")
         }
+    }
+    desygn.card(mut v, "field", p, "Text field") { mut v =>
+        desygn.entry(mut v, "entry", p, "Type something and press Enter", typed, .Show(.Good)) { move text => Msg.Typed(move text) }
     }
     desygn.action(
         mut v, "action", p, .Normal, "Action", "A titled block that says what will happen, and one button.", "Do it", true, .Show(.Good),

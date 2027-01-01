@@ -1,0 +1,76 @@
+namespace tracker_client
+
+const LIST: str = r#"[{"id":1,"title":"Buy ink","done":false},{"id":2,"title":"Fill the pen","done":true}]"#
+
+test "a second request waits for the answer to the first" {
+    let b = Board {}
+    assert b.ask(.Load)
+    assert !b.add("Buy ink")
+    assert b.outbox == [Request.Load]
+    b.take(Answer { text: "Loaded.", tasks: .Some([tracker_api.Task { id: 1, title: "Buy ink", done: false }]) })
+    assert b.open().len() == 1 && b.done().is_empty()
+    assert b.add("Fill the pen")
+}
+
+test "a bad title is explained and not sent" {
+    let b = Board {}
+    assert !b.add("   ")
+    assert b.note.failed && !b.waiting && b.outbox.is_empty()
+}
+
+test "a failure keeps the tasks that are shown" {
+    let b = Board { tasks: [tracker_api.Task { id: 1, title: "Buy ink", done: false }], waiting: true }
+    b.take(Answer { text: "no", failed: true })
+    assert b.tasks.len() == 1 && b.note.failed && !b.waiting
+}
+
+test "adding sends the title and then reads the list" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_post("/tasks", 201, r#"{"id":2,"title":"Fill the pen","done":false}"#)
+        http.ClientStubCtrl.on_get("/tasks", 200, LIST)
+        let answer = perform("http://tracker", .Add { title: "Fill the pen" })
+        assert answer.text == "Added #2." && !answer.failed
+        assert answer.tasks is .Some(tasks) && tasks.len() == 2
+        assert answer.added == .Some("Fill the pen")
+    }
+}
+
+test "each way to fail has its own text" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_error(.Get, .Exact { path: "/tasks" }, .Connect { detail: "refused" })
+        assert perform("http://tracker", .Load).text.contains("cannot be reached")
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_error(.Get, .Exact { path: "/tasks" }, .Timeout { phase: .Header })
+        assert perform("http://tracker", .Load).text.contains("in time")
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on_get("/tasks", 500, "")
+        assert perform("http://tracker", .Load).text.contains("500")
+    }
+}
+
+test "a task that was stored is not reported as lost when the list cannot be read" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_post("/tasks", 201, r#"{"id":2,"title":"Fill the pen","done":false}"#)
+        http.ClientStubCtrl.on_get("/tasks", 500, "")
+        let answer = perform("http://tracker", .Add { title: "Fill the pen" })
+        assert answer.failed && answer.tasks is .None
+        assert answer.text.starts_with("Added #2.")
+        assert answer.added == .Some("Fill the pen")
+    }
+}
+
+test "a change without an answer is not called a failure to store" {
+    provide { http.Client.Stub(.empty()) } {
+        http.ClientStubCtrl.on_error(.Post, .Exact { path: "/tasks" }, .Timeout { phase: .Header })
+        let answer = perform("http://tracker", .Add { title: "Fill the pen" })
+        assert answer.failed && answer.added is .None
+        assert answer.text.contains("Reload to see")
+    }
+}
+
+test "the text field is emptied only when its title was stored" {
+    let stored = Answer { text: "", added: .Some("Buy ink") }
+    assert title_after(stored, " Buy ink ") == ""
+    assert title_after(stored, "Buy ink and a pen") == "Buy ink and a pen"
+    assert title_after(Answer { text: "", failed: true }, "Buy ink") == "Buy ink"
+}

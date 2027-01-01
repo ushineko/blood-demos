@@ -1,0 +1,61 @@
+/// What the tracker offers: a list of tasks that are open or done.
+namespace tracker_api
+
+@derive(std.Json, Eq, Show)
+pub struct Task { id: u64, title: str, done: bool }
+
+@derive(std.Json)
+pub struct Draft { title: str }
+
+@derive(std.Json, Copy)
+pub struct Change { done: bool }
+
+@derive(std.Json)
+pub struct Health { status: str }
+
+/// Why a request was not carried out.
+@derive(Copy, Eq, Show)
+pub enum Refused { BadTitle, NoSuchTask, StorageFailed }
+
+impl http.Status for Refused {
+    fn status(e: Refused) -> u16 {
+        match e {
+            .BadTitle => 422,
+            .NoSuchTask => 404,
+            .StorageFailed => 500,
+        }
+    }
+}
+
+pub const MAX_TITLE: u64 = 200
+
+/// The title without the space around it, or `None` when it is empty or too long. Clients use this before they send,
+/// and the server uses it on what it gets.
+pub fn clean_title(title: str) -> Option<str> {
+    let text = std.text.trim(title)
+    if text.is_empty() || text.len() > MAX_TITLE { .None } else { .Some(text.clone()) }
+}
+
+@derive(http.Api)
+pub service Tracker {
+    @http.get(path: "/health")
+    fn health() -> Health fails { Refused }
+
+    @http.get(path: "/tasks")
+    fn list() -> Vec<Task> fails { Refused }
+
+    @http.post(path: "/tasks", status: 201)
+    @http.body(draft)
+    fn add(draft: Draft) -> Task fails { Refused }
+
+    @http.put(path: "/tasks/{id}")
+    @http.body(change)
+    fn change(id: u64, change: Change) -> Task fails { Refused }
+}
+
+test "a title is trimmed, and an empty or long one is refused" {
+    assert clean_title("  Buy ink ") == .Some("Buy ink")
+    assert clean_title(" \n ") is .None
+    assert clean_title("x".repeat(MAX_TITLE)) is .Some(_)
+    assert clean_title("x".repeat(MAX_TITLE + 1)) is .None
+}

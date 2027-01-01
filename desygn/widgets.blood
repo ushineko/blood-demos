@@ -99,6 +99,20 @@ pub fn button<Msg>(
     }
 }
 
+/// A text field with one line. `hint` shows while it is empty, and Enter sends `enter`.
+pub fn entry<Msg>(
+    mut v: ui.View<Msg>, key: str, p: Palette, hint: str, value: str, move enter: Msg, typed: |move str| -> Msg,
+) {
+    // `ui` draws the hint in the colour of the text, so an empty field gets the colour for hints.
+    let ink = if value.is_empty() { p.inactive_fg } else { p.view_fg }
+    let st = v.style(ui.Style {
+        bg: .Some(p.view_bg), border: .Some(p.separator), border_w: 1.0, radius: p.radius,
+        ..text_style(ink, ui.FACE_REGULAR, TEXT)
+    })
+    v.field(key, hint, value, ui.FieldSpec { h: .Fixed { pt: BUTTON_HEIGHT }, style: st }, typed)
+    v.on_key(.Enter, ui.Mods {}, move enter)
+}
+
 priv fn at(x: f32, y: f32) -> ui.canvas.Pt { ui.canvas.Pt.new(x, y) }
 
 /// One operation: what it is called, what it will do, and the button that does it.

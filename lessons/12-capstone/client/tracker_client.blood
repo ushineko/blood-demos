@@ -1,0 +1,127 @@
+/// The part of a client that does not draw. A client asks for something, a second task sends it, and the answer comes
+/// back as a value. The interface therefore never waits for the network.
+namespace tracker_client
+
+@derive(Eq, Show)
+pub enum Request { Load, Add { title: str }, SetDone { id: u64, done: bool } }
+
+/// What came of a request. A change can be stored although the list could not be read after it.
+@derive(Eq, Show)
+pub struct Answer {
+    text: str
+    failed: bool = false
+    /// All the tasks as they are now, when they could be read.
+    tasks: Option<Vec<tracker_api.Task>> = .None
+    /// The title that the server stored, so that the client can empty its text field.
+    added: Option<str> = .None
+}
+
+@derive(Eq, Show)
+pub struct Note { text: str, failed: bool = false }
+
+/// What a client knows. `outbox` holds the requests that were not handed over yet.
+pub struct Board {
+    tasks: Vec<tracker_api.Task> = []
+    outbox: Vec<Request> = []
+    waiting: bool = false
+    note: Note = Note { text: "" }
+}
+
+/// Asks for something. It does nothing while an earlier request runs, so a second click cannot add a task twice.
+pub fn Board.ask(mut b: Board, move r: Request) -> bool {
+    if b.waiting { return false }
+    b.waiting = true
+    b.outbox.push(move r)
+    true
+}
+
+/// Asks for a new task, or explains what is wrong with the title without asking the server.
+pub fn Board.add(mut b: Board, title: str) -> bool {
+    let .Some(clean) = tracker_api.clean_title(title) else {
+        b.note = Note { text: "A title needs 1 to ${tracker_api.MAX_TITLE} bytes.", failed: true }
+        return false
+    }
+    b.ask(.Add { title: clean })
+}
+
+/// Takes an answer. After a failure the old tasks stay, because they are still the last thing that is known.
+pub fn Board.take(mut b: Board, a: Answer) {
+    b.waiting = false
+    b.note = Note { text: a.text.clone(), failed: a.failed }
+    if a.tasks is .Some(tasks) { b.tasks = tasks.clone() }
+}
+
+/// What a text field shows after an answer. A title that was not stored stays, and so does one typed in the meantime.
+pub fn title_after(a: Answer, typed: str) -> str {
+    if a.added is .Some(_) && tracker_api.clean_title(typed) == a.added { "" } else { typed.clone() }
+}
+
+pub fn Board.open(b: Board) -> Vec<tracker_api.Task> { b.tasks.filter({ t => !t.done }) }
+pub fn Board.done(b: Board) -> Vec<tracker_api.Task> { b.tasks.filter({ t => t.done }) }
+
+/// How long one request may take.
+pub const TIMEOUT_MS: u64 = 3000
+
+fn send<T: std.Json>(move r: http.ClientRequest) -> T needs { http.Client } fails { http.ClientError } {
+    http.Client.execute(r.with_timeout(http.ClientTimeout { total_ms: TIMEOUT_MS }))?.filter_status_ok()?.json<T>()?
+}
+
+fn explain(base: str, e: http.ClientError, change: bool) -> str {
+    match e {
+        // The server may still have carried out the change, so the text does not say that it failed.
+        .Request { kind: .Timeout { .. }, .. } => if change {
+            "The server at $base did not answer in time. Reload to see whether it stored the change."
+        } else { "The server at $base did not answer in time." }
+        .Request { .. } => "The server at $base cannot be reached."
+        .Response { status: 404, .. } => "The server does not know this task."
+        .Response { status: 422, .. } => "The server refused the title."
+        .Response { status, .. } => "The server could not do this (status $status)."
+    }
+}
+
+/// Carries out the change in `r`, and gives the task as the server stored it.
+fn change(base: str, r: Request) -> Option<tracker_api.Task> needs { http.Client } fails { http.ClientError } {
+    let url = tracker_api.Tracker.Http.Url { prefix: base.clone() }
+    match r {
+        .Load => .None
+        .Add { title } => {
+            let body = std.json.encode(tracker_api.Draft { title: title.clone() })
+            .Some(send<tracker_api.Task>(http.ClientRequest.post(url.add()).with_json_body(body))?)
+        }
+        .SetDone { id, done } => {
+            let body = std.json.encode(tracker_api.Change { done })
+            .Some(send<tracker_api.Task>(http.ClientRequest.put(url.change(id)).with_json_body(body))?)
+        }
+    }
+}
+
+/// Sends one request to the tracker at `base`, and reads the whole list again, because another client may have changed
+/// something too. Every failure becomes a text that a person can act on.
+pub fn perform(base: str, r: Request) -> Answer needs { http.Client } {
+    let changed = match (try change(base, r)) {
+        .Ok(task) => task.clone()
+        .Err(e) => return Answer { text: explain(base, e, r is .Add { .. } || r is .SetDone { .. }), failed: true }
+    }
+    let added: Option<str> = match r { .Add { title } => .Some(title.clone()), _ => .None }
+    let text = match changed {
+        .None => "Loaded."
+        .Some(t) => if added is .Some(_) { "Added #${t.id}." } else if t.done { "#${t.id} is done." } else { "#${t.id} is open again." }
+    }
+    let list = tracker_api.Tracker.Http.Url { prefix: base.clone() }.list()
+    match (try send<Vec<tracker_api.Task>>(http.ClientRequest.get(list))) {
+        .Ok(tasks) => Answer { text, tasks: .Some(tasks.clone()), added }
+        .Err(e) => if changed is .None {
+            Answer { text: explain(base, e, false), failed: true }
+        } else {
+            Answer { text: "$text The list is old: ${explain(base, e, false)}", failed: true, added }
+        }
+    }
+}
+
+/// Sends the requests from `requests` one after the other, until the channel is closed. Run it in a task of its own.
+pub fn work(base: str, requests: std.sync.Channel<Request>, deliver: (move Answer) -> ()) needs { http.Client } {
+    loop {
+        let .Ok(next) = try requests.recv() else { break }
+        deliver(perform(base, next))
+    }
+}

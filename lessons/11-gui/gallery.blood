@@ -1,9 +1,10 @@
 /// The gallery's state, and what each message does to it. `sections.blood` draws it.
 namespace gallery
 
-@derive(Copy, Eq)
+@derive(Eq)
 pub enum Msg {
     Go(u64)
+    Typed(str)
     Scheme(u64)
     Start(Job)
     /// Time passed for the job with this number.
@@ -34,6 +35,7 @@ pub struct State {
     last: Report = Report { text: "idle", status: .Info }
     runs: u64 = 0
     refreshes: u64 = 0
+    typed: str = ""
     banner: Option<Report> = .None
     /// Each job and each banner has a number, so a late timer cannot end a newer one.
     jobs: u64 = 0
@@ -52,8 +54,9 @@ fn flash(mut s: State, mut cmds: ui.Cmds<Msg>, move text: str, status: desygn.St
 fn tick_later(mut cmds: ui.Cmds<Msg>, number: u64) { cmds.after(std.time.millis(100), .Tick(number)) }
 
 pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
-    match msg {
+    match move msg {
         .Go(section) => s.section = section
+        .Typed(text) => s.typed = text
         .Scheme(scheme) => s.scheme = scheme
         .Start(job) => if s.running is .None {
             s.jobs += 1

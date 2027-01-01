@@ -2,7 +2,8 @@
 # Check everything in this repository, and name whatever fails.
 #
 # usage: scripts/check.sh [--no-gui] [--no-browser]
-#   --no-gui      skip everything that needs wgpu-native: desygn, lesson 11, the packages in spikes/ and the window tests
+#   --no-gui      skip everything that needs wgpu-native: desygn, lesson 11, the desktop client of lesson 12, the
+#                 packages in spikes/ and the window tests
 #   --no-browser  skip the test of lesson 10 that needs Chromium
 set -euo pipefail
 
@@ -25,10 +26,18 @@ logs="$(mktemp -d)"
 trap 'rm -rf -- "$logs"' EXIT
 
 # run NAME COMMAND...: run a step, and show its output only when it fails.
+# Blood 0.0.29 and 0.0.30 sometimes cannot read its own cache when many commands run at once. That says nothing about the code, so
+# a step that ends with this message runs a second time, and the output says so. No other failure is repeated.
 run() {
-    local name="$1" out
+    local name="$1" out result=0
     shift
-    if out="$("$@" 2>&1)"; then
+    out="$("$@" 2>&1)" || result=$?
+    if ((result)) && [[ "$out" == *"error: the compiler store could not be read"* ]]; then
+        printf 'again %s: the compiler store could not be read\n' "$name"
+        result=0
+        out="$("$@" 2>&1)" || result=$?
+    fi
+    if ((!result)); then
         printf 'pass  %s\n' "$name"
     else
         printf 'FAIL  %s\n' "$name"
@@ -58,6 +67,8 @@ check_lesson() {
     local dir="$1"
     if [[ "$dir" == lessons/10-web-ui ]] && ((!browser)); then
         printf 'skip  %s: check.sh\n' "$dir"
+    elif [[ "$dir" == lessons/12-capstone ]] && ((!gui)); then
+        run "$dir: check.sh --no-gui" "$dir/check.sh" --no-gui
     elif [[ -x "$dir/check.sh" ]]; then
         run "$dir: check.sh" "$dir/check.sh"
     fi
@@ -82,14 +93,18 @@ packages=()
 lessons=()
 for dir in lessons/*; do
     if [[ "$dir" == lessons/11-gui ]] && ((!gui)); then continue; fi
-    packages+=("$dir"/package.blood "$dir"/*/package.blood)
+    for manifest in "$dir"/package.blood "$dir"/*/package.blood; do
+        [[ -f "$manifest" ]] || continue
+        if [[ "$manifest" == lessons/12-capstone/gui/* ]] && ((!gui)); then continue; fi
+        packages+=("$manifest")
+    done
     lessons+=("$dir")
 done
 if ((gui)); then
     packages+=(desygn/package.blood spikes/*/package.blood)
     lessons+=(spikes/*)
 else
-    printf 'skip  desygn, lessons/11-gui, spikes\n' >"$logs/06"
+    printf 'skip  desygn, lessons/11-gui, lessons/12-capstone/gui, spikes\n' >"$logs/06"
 fi
 for manifest in "${packages[@]}"; do
     dir="${manifest%/package.blood}"

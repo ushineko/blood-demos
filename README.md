@@ -9,7 +9,7 @@ This is an experiment. The plan is in
 
 ## Status
 
-Phases 1 to 5 of 6 are written. A larger program that joins the parts comes next.
+All twelve lessons are written.
 
 | Directory | Content |
 |---|---|
@@ -24,14 +24,18 @@ Phases 1 to 5 of 6 are written. A larger program that joins the parts comes next
 | [`lessons/09-rest-services`](lessons/09-rest-services/README.md) | Two REST services, and what happens when one is slow or down |
 | [`lessons/10-web-ui`](lessons/10-web-ui/README.md) | A web page that runs Blood rules as WebAssembly |
 | [`lessons/11-gui`](lessons/11-gui/README.md) | A desktop program with the look of the ushineko tools |
-| [`desygn`](desygn) | The package behind it: nine colour schemes, widgets and the window |
+| [`lessons/12-capstone`](lessons/12-capstone/README.md) | A tracker: a server with a database, a desktop client and a terminal client |
+| [`desygn`](desygn) | The package behind both desktop programs: nine colour schemes, widgets and the window |
 | [`spikes/live-window`](spikes/live-window/README.md) | A native window that stores its clicks in SQLite |
 
 ## Before using Blood for real work
 
-- **Early pre-alpha.** Upstream promises no backward compatibility before 1.0. This repository pins 0.0.29.
+- **Early pre-alpha.** Upstream promises no backward compatibility before 1.0. This repository pins 0.0.30.
+- **Security fixes come only in new versions.** On 2026-12-31 upstream published four
+  [advisories](https://github.com/anomalyco/blood/security/advisories) for 0.0.29, hours after its release, and fixed them
+  in 0.0.30. Check that page before using the pinned version.
 - **Memory safety has gaps.** Upstream's
-  [security policy](https://github.com/anomalyco/blood/blob/v0.0.29/.github/SECURITY.md) says that the
+  [security policy](https://github.com/anomalyco/blood/blob/v0.0.30/.github/SECURITY.md) says that the
   ownership checker "still accepts some unsafe programs".
 - **Crypto and TLS are unaudited.** That covers Blood's own implementations and its bindings to AWS-LC.
   Using either in production is a risk to assess. The options are to commission an audit of the code in use,

@@ -1,0 +1,61 @@
+/// The terminal client without a terminal: `tui.TestApp` draws into memory.
+namespace tracker_tui
+
+fn tasks(n: u64) -> Vec<tracker_api.Task> {
+    let all: Vec<tracker_api.Task> = []
+    for i in 1..n + 1 { all.push(tracker_api.Task { id: i, title: "Task $i", done: i == 2 }) }
+    all
+}
+
+fn with_tasks(n: u64) -> State {
+    State { server: "http://t", board: tracker_client.Board { tasks: tasks(n) } }
+}
+
+fn press(mut s: State, code: u32, mods: u8) -> tui.Action { on_event(mut s, .Key { code, mods, kind: terminal.KEY_PRESS }, b"") }
+
+fn write(mut s: State, text: str) { for c in text.chars() { press(mut s, c, 0) } }
+
+test "the title is typed and sent with Enter, and stays until it was stored" {
+    let s = with_tasks(1)
+    write(mut s, "Buy ink")
+    press(mut s, terminal.KEY_ENTER, 0)
+    assert s.board.outbox == [tracker_client.Request.Add { title: "Buy ink" }]
+    assert s.title.text() == "Buy ink"
+    on(mut s, .Got(tracker_client.Answer { text: "no", failed: true }))
+    assert s.title.text() == "Buy ink"
+    on(mut s, .Got(tracker_client.Answer { text: "Added #2.", added: .Some("Buy ink"), tasks: .Some(tasks(2)) }))
+    assert s.title.text() == ""
+}
+
+test "Ctrl+T changes the selected task" {
+    let s = with_tasks(3)
+    press(mut s, terminal.KEY_DOWN, 0)
+    press(mut s, 't', terminal.MOD_CTRL)
+    assert s.board.outbox == [tracker_client.Request.SetDone { id: 2, done: false }]
+}
+
+test "the selected task is visible in a long list" {
+    let s = with_tasks(50)
+    for _ in 0..60 { press(mut s, terminal.KEY_DOWN, 0) }
+    let app = tui.TestApp.new<Msg>(60, 16)
+    app.draw { mut v => draw(mut s, mut v) }
+    assert app.contains("> [ ] #50 Task 50")
+    assert app.contains("Esc quit")
+    assert !app.contains("#1 ")
+}
+
+test "a title cannot send commands to the terminal" {
+    let s = State { server: "http://t", board: tracker_client.Board { tasks: [tracker_api.Task { id: 1, title: "a\x1b]0;owned\x07b", done: false }] } }
+    let app = tui.TestApp.new<Msg>(60, 16)
+    app.draw { mut v => draw(mut s, mut v) }
+    assert app.contains("#1 a")
+    assert !app.ansi_str().contains("]0;owned")
+}
+
+test "a list that gets shorter keeps a task selected" {
+    let s = with_tasks(3)
+    press(mut s, terminal.KEY_DOWN, 0)
+    press(mut s, terminal.KEY_DOWN, 0)
+    on(mut s, .Got(tracker_client.Answer { text: "", tasks: .Some(tasks(1)) }))
+    assert s.selected == 0
+}

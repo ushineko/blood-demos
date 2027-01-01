@@ -1,0 +1,95 @@
+/// The server of the tracker. It keeps the tasks in a SQLite file.
+namespace tracker
+
+/// AUTOINCREMENT never gives the number of a deleted task to a new one.
+pub const SCHEMA: str = "CREATE TABLE IF NOT EXISTS tasks(id INTEGER PRIMARY KEY AUTOINCREMENT, title TEXT NOT NULL, done INTEGER NOT NULL DEFAULT 0)"
+
+/// A row as SQLite returns it. SQLite has no type for true and false.
+@derive(sql.Row)
+struct Row { id: i64, title: str, done: i64 }
+
+fn task(r: Row) -> tracker_api.Task { tracker_api.Task { id: r.id.to_u64(), title: r.title.clone(), done: r.done != 0 } }
+
+/// Writes the cause to the log. The caller only hears that the storage failed.
+fn failed(what: str, e: sql.Error) -> tracker_api.Refused needs { std.sys.Stdio } {
+    std.sys.Stdio.eprintln("tracker: $what: $e")
+    .StorageFailed
+}
+
+layer Stored: tracker_api.Tracker needs { sql.Db, std.sys.Stdio } {
+    /// Reads from the database, because a tracker that cannot do that is not healthy.
+    fn health() -> tracker_api.Health fails { tracker_api.Refused } {
+        match (try sql.query_opt<Row>("SELECT id, title, done FROM tasks LIMIT 1", [])) {
+            .Ok(_) => tracker_api.Health { status: "ok" },
+            .Err(e) => fail failed("health", e),
+        }
+    }
+
+    fn list() -> Vec<tracker_api.Task> fails { tracker_api.Refused } {
+        match (try sql.query_as<Row>("SELECT id, title, done FROM tasks ORDER BY id", [])) {
+            .Ok(rows) => rows.map({ r => task(r) }),
+            .Err(e) => fail failed("list", e),
+        }
+    }
+
+    fn add(draft: tracker_api.Draft) -> tracker_api.Task fails { tracker_api.Refused } {
+        let title = tracker_api.clean_title(draft.title) ?? fail tracker_api.Refused.BadTitle
+        // The title is a parameter and never part of the SQL text, so it cannot change the statement.
+        match (try sql.returning_one<Row>("INSERT INTO tasks(title) VALUES(?) RETURNING id, title, done", [sql.text(title)])) {
+            .Ok(row) => task(row),
+            .Err(e) => fail failed("add", e),
+        }
+    }
+
+    fn change(id: u64, change: tracker_api.Change) -> tracker_api.Task fails { tracker_api.Refused } {
+        if id > std.i64.MAX.to_u64() { fail tracker_api.Refused.NoSuchTask }
+        let done = if change.done { 1 } else { 0 }
+        match (try sql.returning_one<Row>("UPDATE tasks SET done = ? WHERE id = ? RETURNING id, title, done", [sql.int(done), sql.int(id.to_i64())])) {
+            .Ok(row) => task(row),
+            .Err(.NotFound) => fail tracker_api.Refused.NoSuchTask,
+            .Err(e) => fail failed("change", e),
+        }
+    }
+}
+
+priv const JSON: str = "Content-Type: application/json\r\n"
+
+test "a task is added, changed and listed" {
+    provide { std.sys.Host, sql.sqlite.Memory, Stored, tracker_api.Tracker.Http.App } {
+        sql.exec_script(SCHEMA)?
+        assert http.call(.Post, "/tasks", JSON, r#"{"title":" Buy ink "}"#).status == 201
+        assert http.call(.Post, "/tasks", JSON, r#"{"title":"Fill the pen"}"#).status == 201
+        assert http.call(.Put, "/tasks/1", JSON, r#"{"done":true}"#).status == 200
+        assert tracker_api.Tracker.list()? == [
+            tracker_api.Task { id: 1, title: "Buy ink", done: true },
+            tracker_api.Task { id: 2, title: "Fill the pen", done: false },
+        ]
+    }
+}
+
+test "a bad request is refused and stores nothing" {
+    provide { std.sys.Host, sql.sqlite.Memory, Stored, tracker_api.Tracker.Http.App } {
+        sql.exec_script(SCHEMA)?
+        assert http.call(.Post, "/tasks", JSON, r#"{"title":"  "}"#).status == 422
+        assert http.call(.Post, "/tasks", JSON, r#"{}"#).status == 422
+        assert http.call(.Put, "/tasks/7", JSON, r#"{"done":true}"#).status == 404
+        assert http.call(.Put, "/tasks/18446744073709551615", JSON, r#"{"done":true}"#).status == 404
+        assert tracker_api.Tracker.list()?.is_empty()
+    }
+}
+
+test "a title with SQL in it is stored as text" {
+    provide { std.sys.Host, sql.sqlite.Memory, Stored } {
+        sql.exec_script(SCHEMA)?
+        let title = "x'); DROP TABLE tasks; --"
+        assert tracker_api.Tracker.add(tracker_api.Draft { title: title.clone() })?.title == title
+        assert tracker_api.Tracker.list()?.len() == 1
+    }
+}
+
+test "a database that fails gives 500 and not a reason" {
+    provide { std.sys.Host, sql.sqlite.Memory, Stored, tracker_api.Tracker.Http.App } {
+        assert http.call(.Get, "/health").status == 500
+        assert http.call(.Get, "/tasks").status == 500
+    }
+}

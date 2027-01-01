@@ -84,7 +84,7 @@ and `theme/` in fynedesygn 0.1.130 (`adf31c2`).
 - **Shell**: header, section navigation at 0.16 of the width, one content scroller, status bar, and a default
   window of 1180 x 760.
 - **Widgets**: heading, dim text, separator, button (normal, primary, danger, disabled), fact row, status
-  text, swatch, banner and busy popup.
+  text, swatch, text field, banner and busy popup.
 - **Status**: `info`, `good`, `warn` and `bad`, coloured from the active palette.
 - **Gallery**: a program that shows every widget in every scheme and switches scheme while it runs.
 
@@ -112,7 +112,7 @@ flowchart TD
 - `scripts/test-readme.sh` runs the commands in a README and compares the output with the text.
 - `scripts/test-runbook.sh` follows the Linux runbook in a clean container.
 - `scripts/refused.sh` checks that the compiler refuses the programs in a lesson's `refused/` directory.
-- The compiler version is pinned to 0.0.29 in `workspace.blood`, and packages are pinned in `package.lock`.
+- The compiler version is pinned to 0.0.30 in `workspace.blood`, and packages are pinned in `package.lock`.
 
 ### Order of work
 
@@ -130,15 +130,15 @@ Work stops for review after each phase.
 
 ### Repository
 
-- [ ] AC1: On a machine with the documented prerequisites, `scripts/setup.sh` followed by `scripts/check.sh`
+- [x] AC1: On a machine with the documented prerequisites, `scripts/setup.sh` followed by `scripts/check.sh`
       exits 0 from a fresh clone.
 - [x] AC2: `scripts/check.sh` exits non-zero and names the lesson when any lesson fails, shown by breaking one
       on purpose.
 - [x] AC3: `scripts/setup.sh` stops with a message when the Blood or `wgpu-native` version differs from the
       pinned one.
-- [ ] AC4: Every lesson has a README whose commands were run and whose expected output was copied from a real
+- [x] AC4: Every lesson has a README whose commands were run and whose expected output was copied from a real
       run.
-- [ ] AC5: `blood check`, `blood lint` and `blood test` pass for every package written in this repository.
+- [x] AC5: `blood check`, `blood lint` and `blood test` pass for every package written in this repository.
 
 ### Language, tests and tooling
 
@@ -194,9 +194,9 @@ Work stops for review after each phase.
 
 ### Capstone
 
-- [ ] AC22: The server stores a record through HTTP in a real SQLite file. The record is still there after a
+- [x] AC22: The server stores a record through HTTP in a real SQLite file. The record is still there after a
       restart.
-- [ ] AC23: The GUI client and the `tui` client each create a record through the running server and show it.
+- [x] AC23: The GUI client and the `tui` client each create a record through the running server and show it.
 
 ## Test Strategy
 
@@ -215,7 +215,8 @@ comparison is avoided because text rendering differs between machines.
 ## Risks & Assumptions
 
 - **Upstream change**: 0.0.27, 0.0.28 and 0.0.29 were released within two days, and 0.0.29 lists many breaking
-  changes. The version is pinned to 0.0.29, and upgrading is a separate change.
+  changes. The version is pinned, and upgrading is a separate decision. Phases 1 to 5 used 0.0.29. Phase 6 moved
+  to 0.0.30, which fixes four advisories for 0.0.29. No lesson code had to change.
 - **Memory safety**: upstream states that the ownership checker "still accepts some unsafe programs". The root
   README repeats this.
 - **Crypto and TLS**: unaudited, as described above. Accepted for demos and stated as a production risk.
@@ -240,7 +241,16 @@ Environment: the development machine, from a fresh clone in an empty directory. 
 | Compare both galleries in Breeze Dark | Differences recorded | AC21 |
 | Start the server and create one record from each client | Both records appear in both clients | AC23 |
 
-Results: pending.
+Results, 2026-12-31:
+
+| Step | Result |
+|---|---|
+| Fresh clone, `setup.sh` and `check.sh` | Passed in clean containers: Debian 13 with 112 steps, Ubuntu 26.04 with 111 steps and without the browser test |
+| Follow the runbook | Passed in the same two runs |
+| Break one lesson | Each phase introduced faults on purpose, and `check.sh` named the lesson |
+| Gallery on the desktop | The operator ran it on KDE Wayland and accepted it |
+| Compare both galleries | Differences are in the README of lesson 11 |
+| One record from each client | `lessons/12-capstone/check.sh`: both tasks are in the SQLite file and in both clients |
 
 ### Prod visibility
 
@@ -262,4 +272,8 @@ repository uses the MIT licence, like fynedesygn, and the branch is named `main`
 
 ## Executive Summary
 
-## Status: INCOMPLETE
+The repository holds twelve runnable lessons on Blood, a package that applies the fynedesygn design system, and scripts that
+check all of it. Blood can build desktop programs that look like the ushineko tools, with the differences listed in lesson 11.
+Reviewers should start with `lessons/12-capstone`, which uses most of the other lessons, and with the risks in the root README.
+
+## Status: COMPLETE

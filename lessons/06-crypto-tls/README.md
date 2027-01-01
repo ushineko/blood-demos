@@ -18,7 +18,7 @@
 - keep keys and password checks in a separate service that has been audited
 
 On 2026-12-31 upstream published a critical advisory for `tls.awslc`: it accepted certificates with weak signatures and
-short RSA keys. Version 0.0.29, which this repository pins, contains the fix.
+short RSA keys. Version 0.0.29 fixed it, and this repository pins a later one.
 
 ## Run it
 

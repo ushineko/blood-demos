@@ -1,0 +1,89 @@
+/// The desktop client without a window or a GPU.
+namespace tracker_gui
+
+priv fn show(mut w: ui.Scene<Msg>, s: State) {
+    w.invalidate()
+    let shell = ui.FakeShell {}
+    let _ = w.step_with(s, mut shell, ui.OutlineText {}, draw)
+}
+
+priv fn open(s: State) -> ui.Scene<Msg> {
+    let w = ui.Scene.open<Msg>(4096, desygn.WIDTH, desygn.HEIGHT)
+    w.prefer(.Instant)
+    show(mut w, s)
+    move w
+}
+
+priv fn send(mut w: ui.Scene<Msg>, mut s: State, input: ui.Input) {
+    w.input_with(mut s, input, draw, on)
+    show(mut w, s)
+}
+
+priv fn click(mut w: ui.Scene<Msg>, mut s: State, id: ui.Id) {
+    let .Some(r) = w.rect_of(id) else { assert false; return }
+    let (x, y): (f32, f32) = (r.x + r.w / 2.0, r.y + r.h / 2.0)
+    send(mut w, mut s, .Move { x, y })
+    send(mut w, mut s, .Down { x, y })
+    send(mut w, mut s, .Up { x, y })
+}
+
+priv fn middle() -> ui.Id { ui.key("window").child("page").child("middle") }
+priv fn part(section: u64, name: str) -> ui.Id { middle().child("content $section").child(name) }
+
+priv fn with_tasks() -> State {
+    let tasks: Vec<tracker_api.Task> = [
+        tracker_api.Task { id: 1, title: "Buy ink", done: false },
+        tracker_api.Task { id: 2, title: "Fill the pen", done: true },
+    ]
+    State { server: "http://t", palette: desygn.schemes()[0].clone(), board: tracker_client.Board { tasks, note: tracker_client.Note { text: "Loaded." } } }
+}
+
+test "a title is typed and sent with Enter or the button" {
+    for use_button in [false, true] {
+        let s = with_tasks()
+        let w = open(s)
+        defer { w.close() }
+        click(mut w, mut s, part(0, "new").child("title"))
+        send(mut w, mut s, .Commit { text: "Sharpen" })
+        assert s.title == "Sharpen"
+        if use_button { click(mut w, mut s, part(0, "new").child("add")) } else { send(mut w, mut s, .Key { key: .Enter }) }
+        assert s.board.outbox == [tracker_client.Request.Add { title: "Sharpen" }]
+    }
+}
+
+test "each section shows its tasks, and a button moves a task to the other" {
+    let s = with_tasks()
+    let w = open(s)
+    defer { w.close() }
+    assert w.rect_of(part(0, "task 1")) is .Some(_)
+    assert w.rect_of(part(0, "task 2")) is .None
+    click(mut w, mut s, middle().child("nav").child("Done"))
+    assert w.rect_of(part(1, "task 2")) is .Some(_)
+    click(mut w, mut s, part(1, "task 2").child("change"))
+    assert s.board.outbox == [tracker_client.Request.SetDone { id: 2, done: false }]
+}
+
+test "a slow server shows a popup, and a failure stays on screen" {
+    let s = with_tasks()
+    let w = open(s)
+    defer { w.close() }
+    click(mut w, mut s, part(0, "task 1").child("change"))
+    let busy = ui.key("window").child("busy")
+    assert w.rect_of(busy) is .None
+    for tick in 1..40 { send(mut w, mut s, .Tick { now_ns: tick * 20_000_000 }) }
+    assert w.rect_of(busy) is .Some(_)
+    let _ = on(mut s, .Got(tracker_client.Answer { text: "no", failed: true }), ui.Cmds.new<Msg>())
+    show(mut w, s)
+    assert w.rect_of(busy) is .None
+    send(mut w, mut s, .Tick { now_ns: 60_000_000_000 })
+    assert w.rect_of(ui.key("window").child("banner")) is .Some(_)
+}
+
+test "an empty title is refused with a banner and not sent" {
+    let s = with_tasks()
+    let w = open(s)
+    defer { w.close() }
+    click(mut w, mut s, part(0, "new").child("add"))
+    assert s.board.outbox.is_empty()
+    assert s.banner is .Some(b) && b.failed
+}

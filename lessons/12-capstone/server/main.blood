@@ -1,0 +1,20 @@
+namespace tracker
+
+/// usage: blood run tracker.main -- [PORT] [DATABASE]
+/// Listens on this machine only. Ctrl-C lets open requests finish first.
+pub fn main() fails { std.sys.IoError, std.Malformed, std.Overflow, sql.Error, http.RouteConflict } {
+    provide { std.sys.Host } {
+        let port = std.num.parse_u64(std.sys.Env.arg(0) ?? "8103")?
+        if port > 65_535 { fail std.Overflow {} }
+        let file = std.sys.Env.arg(1) ?? "tracker.db"
+        provide { sql.sqlite.Open(file, sql.sqlite.OpenOptions {}), Stored, tracker_api.Tracker.Http.App } {
+            sql.exec_script(SCHEMA)?
+            let listener = http.listen(port.to_u16())?
+            defer { std.sys.Net.close(move listener) ?? () }
+            let signals = std.sys.Signals.open([.Int, .Term])?
+            defer signals.close() ?? ()
+            std.sys.Stdio.eprintln("tracker: http://127.0.0.1:${std.sys.Net.local_port(listener)?} stores in $file")
+            http.serve_on_signals(listener, signals, http.ServeOptions {}, { _ => .Continue })?
+        }
+    }
+}

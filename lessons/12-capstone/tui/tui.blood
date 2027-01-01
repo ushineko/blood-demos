@@ -1,0 +1,75 @@
+/// The terminal client of the tracker: what it shows, and what each key does.
+namespace tracker_tui
+
+pub enum Msg { Got(tracker_client.Answer) }
+
+pub struct State {
+    server: str
+    board: tracker_client.Board = tracker_client.Board {}
+    title: tui.TextInputState = tui.TextInputState.single_line()
+    selected: u64 = 0
+}
+
+/// The lines that are not tasks: the head, the title with its border, the note and the keys.
+const CHROME: u64 = 6
+
+pub fn draw(mut s: State, mut v: tui.View<Msg>) {
+    let tasks = s.board.tasks
+    let rows = std.num.max(v.height().to_u64().saturating_sub(CHROME), 1)
+    // The list starts so that the selected task is always visible.
+    let first = if s.selected >= rows { s.selected - rows + 1 } else { 0 }
+    v.col(tui.Box { width: .Fill, height: .Fill, padding: .x(1) }) { mut v =>
+        v.text("Tracker  ${s.board.open().len()} open, ${s.board.done().len()} done", .{ bold: true })
+        tui.text_input(mut v, "title", mut s.title, "A new task", .{ border: .Rounded })
+        v.col(tui.Box { width: .Fill, height: .Fill }) { mut v =>
+            if tasks.is_empty() { v.text("No tasks.", .{ dim: true }) }
+            for i in first..std.num.min(first + rows, tasks.len()) {
+                let t = tasks[i]
+                let sign = if t.done { "x" } else { " " }
+                let pointer = if i == s.selected { ">" } else { " " }
+                // The title comes from someone else, so it must not be able to send commands to the terminal.
+                v.text_untrusted("$pointer [$sign] #${t.id} ${t.title}", .{ bold: i == s.selected, dim: t.done })
+            }
+        }
+        let state = if s.board.waiting { "waiting for the server" } else { s.board.note.text }
+        v.text_untrusted("${if s.board.note.failed { "Error: " } else { "" }}$state", .{ bold: s.board.note.failed })
+        v.text("Enter add  ↑↓ select  ^T done  ^R reload  Esc quit", .{ dim: true })
+    }
+}
+
+pub fn on(mut s: State, move msg: Msg) -> tui.Action {
+    match move msg {
+        .Got(answer) => {
+            s.board.take(answer)
+            let rest = tracker_client.title_after(answer, s.title.text())
+            if rest != s.title.text() { s.title.set_text(rest) }
+            // The list can get shorter.
+            s.selected = std.num.min(s.selected, s.board.tasks.len().saturating_sub(1))
+        }
+    }
+    .Redraw
+}
+
+pub fn on_event(mut s: State, ev: terminal.Event, bytes: [u8]) -> tui.Action {
+    if tui.matches_chord(tui.chord('t', terminal.MOD_CTRL), ev) {
+        if s.selected < s.board.tasks.len() {
+            let t = s.board.tasks[s.selected]
+            s.board.ask(.SetDone { id: t.id, done: !t.done })
+        }
+        return .Redraw
+    }
+    if tui.matches_chord(tui.chord('r', terminal.MOD_CTRL), ev) { s.board.ask(.Load); return .Redraw }
+    match ev {
+        .Key { code, kind, .. } if code == terminal.KEY_UP => if kind != terminal.KEY_RELEASE { s.selected = s.selected.saturating_sub(1) }
+        .Key { code, kind, .. } if code == terminal.KEY_DOWN => if kind != terminal.KEY_RELEASE && s.selected + 1 < s.board.tasks.len() { s.selected += 1 }
+        .Key { code, mods, kind, .. } => match s.title.handle_key(tui.KeyEvent { code, mods, kind }) {
+            .Submit => s.board.add(s.title.text())
+            .Cancel => return .Quit
+            .Changed => {}
+            .None => return .None
+        }
+        .Paste { span } => s.title.paste(std.text.from_utf8_lossy(bytes[span.off.to_u64()..(span.off + span.len).to_u64()]))
+        _ => return .None
+    }
+    .Redraw
+}

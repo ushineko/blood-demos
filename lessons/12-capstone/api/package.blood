@@ -1,0 +1,8 @@
+/// The contract of the tracker. The server implements it, and both clients use its types and URLs.
+Package {
+    name: "tracker_api"
+    caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
+    deps: [
+        Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+}

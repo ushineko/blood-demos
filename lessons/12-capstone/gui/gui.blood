@@ -1,0 +1,125 @@
+/// The desktop client of the tracker: what it shows, and what each message does.
+namespace tracker_gui
+
+@derive(Eq)
+pub enum Msg {
+    Go(u64)
+    Typed(str)
+    Add
+    SetDone { id: u64, done: bool }
+    Reload
+    /// Time to look for an answer.
+    Poll
+    Got(tracker_client.Answer)
+    Dismiss
+    /// The time of the banner with this number is over.
+    Expire(u64)
+}
+
+pub struct State {
+    server: str
+    palette: desygn.Palette
+    section: u64 = 0
+    board: tracker_client.Board = tracker_client.Board {}
+    title: str = ""
+    banner: Option<tracker_client.Note> = .None
+    banners: u64 = 0
+    /// How often the client looked for the answer to the current request.
+    polls: u64 = 0
+}
+
+priv const POLL_MS: i64 = 50
+/// A popup shows after 300 ms. Most requests are done by then.
+pub const BUSY_AFTER: u64 = 6
+
+priv fn poll_later(mut cmds: ui.Cmds<Msg>) { cmds.after(std.time.millis(POLL_MS), .Poll) }
+
+priv fn started(mut s: State, mut cmds: ui.Cmds<Msg>, asked: bool) {
+    if asked { s.polls = 0; poll_later(mut cmds) }
+}
+
+priv fn flash(mut s: State, mut cmds: ui.Cmds<Msg>) {
+    s.banners += 1
+    s.banner = .Some(s.board.note.clone())
+    let status = if s.board.note.failed { desygn.Status.Bad } else { desygn.Status.Good }
+    if desygn.banner_time(status) is .Some(time) { cmds.after(time, .Expire(s.banners)) }
+}
+
+pub fn on(mut s: State, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    match move msg {
+        .Go(section) => s.section = section
+        .Typed(text) => s.title = text
+        .Add => if !s.board.waiting {
+            let asked = s.board.add(s.title)
+            started(mut s, mut cmds, asked)
+            if !asked { flash(mut s, mut cmds) }
+        }
+        .SetDone { id, done } => { let asked = s.board.ask(.SetDone { id, done }); started(mut s, mut cmds, asked) }
+        .Reload => { let asked = s.board.ask(.Load); started(mut s, mut cmds, asked) }
+        .Poll => if s.board.waiting { s.polls += 1; poll_later(mut cmds) }
+        .Got(answer) => {
+            let first = s.board.note.text.is_empty()
+            s.board.take(answer)
+            s.title = tracker_client.title_after(answer, s.title)
+            // The first list speaks for itself, and only a failure needs a banner then.
+            if answer.failed || !first { flash(mut s, mut cmds) }
+        }
+        .Dismiss => s.banner = .None
+        .Expire(number) => if number == s.banners { s.banner = .None }
+    }
+    move cmds
+}
+
+pub fn draw(s: State, mut v: ui.View<Msg>) {
+    let p = s.palette
+    let (open, done) = (s.board.open(), s.board.done())
+    let frame = desygn.Frame {
+        title: "Tracker"
+        sections: [desygn.Section { title: "Open", msg: Msg.Go(0) }, desygn.Section { title: "Done", msg: Msg.Go(1) }]
+        current: s.section
+        banner: if s.banner is .Some(b) {
+            .Some(desygn.Banner { text: b.text.clone(), status: if b.failed { .Bad } else { .Good }, dismiss: Msg.Dismiss })
+        } else { .None }
+        busy: if s.board.waiting && s.polls >= BUSY_AFTER {
+            .Some(desygn.Busy { text: "Waiting for the server", step: s.polls / 2, cancel: .None })
+        } else { .None }
+    }
+    desygn.window(
+        mut v, p, frame,
+        { mut v => desygn.button(mut v, "reload", p, .Normal, "Reload", true, .Reload) },
+        { mut v => if s.section == 0 { open_tasks(mut v, s, open) } else { done_tasks(mut v, p, done) } },
+        { mut v =>
+            desygn.segment(mut v, "server", p, "Server", s.server, .Info)
+            desygn.segment(mut v, "open", p, "Open", "${open.len()}", .Info)
+            desygn.segment(mut v, "done", p, "Done", "${done.len()}", .Info)
+            desygn.segment(mut v, "last", p, "Last", if s.board.note.failed { "failed" } else { "ok" }, if s.board.note.failed { .Bad } else { .Good })
+        },
+    )
+    v.key(.Char { ch: 'r' }, ui.Mods { cmd: true }, .Reload)
+}
+
+fn open_tasks(mut v: ui.View<Msg>, s: State, tasks: Vec<tracker_api.Task>) {
+    let p = s.palette
+    desygn.heading(mut v, "heading", p, "Open", "What is left to do. The tracker's server keeps the list, so every client shows the same one.")
+    v.row("new", ui.Box { gap: p.padding, align: .Center, pad: ui.Insets { right: p.padding } }) { mut v =>
+        desygn.entry(mut v, "title", p, "A new task", s.title, .Add) { move text => Msg.Typed(move text) }
+        desygn.button(mut v, "add", p, .Primary, "Add", true, .Add)
+    }
+    rows(mut v, p, tasks, "Nothing is open.", "Done")
+}
+
+fn done_tasks(mut v: ui.View<Msg>, p: desygn.Palette, tasks: Vec<tracker_api.Task>) {
+    desygn.heading(mut v, "heading", p, "Done", "What is finished. A task can be opened again.")
+    rows(mut v, p, tasks, "Nothing is done yet.", "Open again")
+}
+
+fn rows(mut v: ui.View<Msg>, p: desygn.Palette, tasks: Vec<tracker_api.Task>, empty: str, label: str) {
+    if tasks.is_empty() { desygn.dim(mut v, "empty", p, empty) }
+    for t in tasks {
+        // The key is the task's number, so a row keeps its identity when one above it goes away.
+        v.row("task ${t.id}", ui.Box { gap: p.padding, align: .Center, pad: ui.Insets { right: p.padding } }) { mut v =>
+            desygn.body(mut v, "title", p, "#${t.id}  ${t.title}")
+            desygn.button(mut v, "change", p, .Normal, label, true, .SetDone { id: t.id, done: !t.done })
+        }
+    }
+}

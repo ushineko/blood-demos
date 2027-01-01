@@ -28,7 +28,7 @@ on a clock that the test moves.
 
 ```console
 $ blood test lessons/11-gui
-ok listed=0 picked=11 executed=11 passed=11 failed=0 skipped=0 refused=0
+ok listed=0 picked=12 executed=12 passed=12 failed=0 skipped=0 refused=0
 ```
 
 `check.sh` then draws all nine schemes and compares exact colours with the Go source. It also uses the program in a real
@@ -62,10 +62,11 @@ buttons that both have are within 2 points of each other in the first rows.
 | Difference | Reason |
 |---|---|
 | No icons in the navigation and on buttons | Fyne's icons are not part of `ui`. The spec allows text only |
-| No scrollbar and no shadow at the end of the page | `ui` 0.0.29 draws no scrollbar. The mouse wheel works |
+| No scrollbar and no shadow at the end of the page | `ui` 0.0.30 draws no scrollbar. The mouse wheel works |
 | Text rows are 33 points high and not 32.4 | `ui` rounds the height of a line. The rows drift apart by half a point each |
 | The signs for a status have its colour, and a failure is a cross | They are drawn as lines. Fyne uses its icons in the text colour |
 | A value without a status starts 6 points further left | All values of a card line up |
+| A text field shows its focus with the caret only, and the caret of an empty one has the colour of the hint | `ui` draws the hint and the caret in the colour of the text, and the border does not follow the focus |
 | The navigation cannot be made wider with the mouse, and has no groups | Not built |
 | The scheme is chosen with buttons and not from a list | `desygn` has no list to choose from |
 | No tables, forms, tooltips, dialogs, fonts, wizards or glance windows | Outside the scope of the spec |
